@@ -1,0 +1,3 @@
+-- 06: HR UR excluded; Respond.io AI-agent "twin" accounts mapped to their CSC for lead ownership
+-- (settings.user_aliases + canon_user() + triggers on contacts / messages / lead_events). Applied 2026-12-04.
+-- AI-agent messages are still kind = 'AI' and never count as CSC follow-ups.
