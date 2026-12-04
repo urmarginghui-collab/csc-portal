@@ -219,7 +219,8 @@ async function boot(){
 }
 function show(v){ $("#loginView").classList.toggle("hidden", v!=="login"); $("#app").classList.toggle("hidden", v!=="app"); }
 $("#loginBtn").onclick = async ()=>{
-  $("#lerr").textContent=""; const { error } = await sb.auth.signInWithPassword({ email:$("#em").value.trim(), password:$("#pw").value });
+  $("#lerr").textContent=""; let em=$("#em").value.trim().toLowerCase(); if(em && !em.includes("@")){ em+="@gmail.com"; $("#em").value=em; }
+  const { error } = await sb.auth.signInWithPassword({ email:em, password:$("#pw").value });
   if(error){ $("#lerr").textContent=t("login_fail")+error.message; return; } boot();
 };
 $("#pw").addEventListener("keydown", e=>{ if(e.key==="Enter") $("#loginBtn").click(); });
