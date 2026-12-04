@@ -216,6 +216,8 @@ async function boot(){
   (us||[]).forEach(u=>USERS[u.id]=((u.first_name||"")+" "+(u.last_name||"")).trim());
   $("#whoName").textContent = (prof.display_name || prof.email) + (prof.role==="manager" ? t("manager") : "");
   buildTabs(); show("app"); loadSync(); setInterval(loadSync, 60000);
+  // auto-refresh the current page every 5 minutes (not while editing settings or filtering)
+  setInterval(()=>{ if(document.hidden) return; if(STATE.tab==="tasks") loadTasks(0); else if(STATE.tab==="overview") viewOverview(); else if(STATE.tab==="team") viewTeam(); else if(STATE.tab==="list") refreshList(); }, 5*60000);
 }
 function show(v){ $("#loginView").classList.toggle("hidden", v!=="login"); $("#app").classList.toggle("hidden", v!=="app"); }
 $("#loginBtn").onclick = async ()=>{
