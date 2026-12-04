@@ -1,2 +1,4 @@
 -- 07: AI agents with no current CSC (ex-staff Grace Ooi / Sujin twins, Winy, Tiktok Ads) -> assignee NULL = "No owner"
 -- settings.unowned_assignee_ids + canon_user() returns NULL for them. Applied 2026-12-04.
+-- excluded_assignee_ids now also: HR Celine 1105094, Dr Jovyn 256256, Lucas 163906, Content Producer 845539 (2026-12-04)
+-- excluded_lifecycles now also: SPAM, EMPLOYEE
