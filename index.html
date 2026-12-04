@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CSC Follow-up Portal</title>
 <meta name="robots" content="noindex,nofollow">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="CSC Portal">
+<meta name="theme-color" content="#3b5bdb">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{
@@ -27,7 +32,7 @@ button,input,select{font:inherit}
 .hidden{display:none!important}
 /* top bar */
 .top{position:sticky;top:0;z-index:20;background:var(--surf);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;padding:10px 20px}
-.logo{font-weight:700;font-size:16px;white-space:nowrap}.logo span{color:var(--brand)}
+.logo{font-weight:700;font-size:16px;white-space:nowrap;display:flex;align-items:center;gap:8px}.logo img{width:26px;height:26px;border-radius:7px}.logo span{color:var(--brand)}
 .tabs{display:flex;gap:4px;overflow-x:auto;flex:1}
 .tab{border:0;background:none;padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer;white-space:nowrap}
 .tab.on{background:var(--tab);color:var(--brand);font-weight:600}
@@ -105,7 +110,7 @@ td .cl.z{color:var(--muted);font-weight:400}
 </head>
 <body>
 <div id="loginView" class="login hidden">
-  <div style="display:flex;justify-content:space-between;align-items:center"><div class="logo" style="font-size:20px;margin-bottom:6px">UR Klinik · <span>CSC Portal</span></div><span><button class="btn sm themeBtn"></button> <button class="btn sm langBtn"></button></span></div>
+  <div style="display:flex;justify-content:space-between;align-items:center"><div class="logo" style="font-size:20px;margin-bottom:6px"><img src="icon.svg" alt="" style="width:32px;height:32px">UR Klinik · <span>CSC Portal</span></div><span><button class="btn sm themeBtn"></button> <button class="btn sm langBtn"></button></span></div>
   <div class="sub" style="margin:0 0 18px" data-i="login_sub"></div>
   <label>Email</label><input id="em" type="email" autocomplete="username">
   <label data-i="password"></label><input id="pw" type="password" autocomplete="current-password">
@@ -115,7 +120,7 @@ td .cl.z{color:var(--muted);font-weight:400}
 
 <div id="app" class="hidden">
   <div class="top">
-    <div class="logo">UR Klinik · <span>CSC Portal</span></div>
+    <div class="logo"><img src="icon.svg" alt="">UR Klinik · <span>CSC Portal</span></div>
     <div class="tabs" id="tabs"></div>
     <div class="sync" id="sync"></div>
     <button class="btn sm themeBtn" title="Dark / Light"></button>
