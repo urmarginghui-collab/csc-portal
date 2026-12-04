@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5c7cfa"/><stop offset="1" stop-color="#3b5bdb"/></linearGradient></defs>
-  <rect width="64" height="64" rx="15" fill="url(#g)"/>
-  <path d="M15 19a6 6 0 0 1 6-6h22a6 6 0 0 1 6 6v16a6 6 0 0 1-6 6H29l-9 8v-8h1a6 6 0 0 1-6-6z" fill="#fff"/>
-  <path d="M24.5 27.5l5 5 10-10" fill="none" stroke="#3b5bdb" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="49" cy="15" r="7" fill="#ff6b6b" stroke="#fff" stroke-width="2.5"/>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ee08a"/><stop offset="1" stop-color="#2fb344"/></linearGradient>
+  </defs>
+  <path d="M32 56C30 54.4 6 39 6 22.5 6 14.5 12.3 8 20 8c5 0 9.4 2.6 12 6.6C34.6 10.6 39 8 44 8c7.7 0 14 6.5 14 14.5C58 39 34 54.4 32 56z" fill="url(#g)"/>
+  <ellipse cx="19" cy="19" rx="6" ry="3.6" transform="rotate(-35 19 19)" fill="#fff" opacity=".45"/>
 </svg>
