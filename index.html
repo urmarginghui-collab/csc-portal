@@ -111,7 +111,7 @@ td .cl.z{color:#adb5bd;font-weight:400}
     <div class="tabs" id="tabs"></div>
     <div class="sync" id="sync"></div>
     <button class="btn sm langBtn"></button>
-    <div class="who"><span id="whoName"></span> · <button class="link" id="logout"></button></div>
+    <div class="who"><span id="whoName"></span> · <button class="link" id="chpw"></button> · <button class="link" id="logout"></button></div>
   </div>
   <main id="main"></main>
 </div>
@@ -125,7 +125,7 @@ const sb = supabase.createClient(SB_URL, SB_KEY);
 // ---------- language
 let LANG = (()=>{ try{ return localStorage.getItem("lang")||"zh"; }catch{ return "zh"; } })();
 const I = {
- zh:{ login_sub:"请用公司给你的 email 登入", password:"密码", login:"登入", logout:"登出", login_fail:"登入失败：", no_profile:"这个账号还没有开通 Portal 权限，请联络 manager。", manager:"（Manager）", last_sync:"最后同步",
+ zh:{ login_sub:"请用公司给你的 email 登入", chpw:"改密码", chpw_ask:"请输入新密码（至少 8 个字）：", chpw_ok:"✅ 密码已更换，下次请用新密码登入。", chpw_short:"密码太短了，至少要 8 个字。", password:"密码", login:"登入", logout:"登出", login_fail:"登入失败：", no_profile:"这个账号还没有开通 Portal 权限，请联络 manager。", manager:"（Manager）", last_sync:"最后同步",
   tab_overview:"总览", tab_team:"CSC 表现", tab_tasks:"今日任务", tab_mytasks:"我的今日任务", tab_list:"客户名单", tab_mylist:"我的客户", tab_trend:"趋势", tab_settings:"设定", tab_help:"指标说明",
   ov_title:"总览 · 今天", ov_sub:"只算\"跟进名单\"里的客户（已排除 APPT / SHOW UP / NOT INTERESTED / REJECTED 和分行 / HR 账号）。每个数字都可以按，看背后的客户。",
   c_active:"全部 Active Leads", c_hotnew:"🔥 Hot · New", c_hotex:"🔥 Hot · EX", c_warmnew:"🟠 Warm · New", c_warmex:"🟠 Warm · EX", c_cold:"🔵 Cold", c_pending:"要跟进 Pending", c_overdue:"Overdue 过期", c_waiting:"客户在等回复", c_rate:"今日完成率", c_tasks:"个任务", c_noowner:"⚠️ 没人负责", c_noowner_hint:"离职 staff / Winy 名下，请重新分配",
@@ -149,7 +149,7 @@ const I = {
   help_title:"每个数字是怎么算的",
   ago_min:" 分钟前", ago_hr:" 小时前", ago_day:" 天前", never:"从没", unassigned:"没人负责"
  },
- en:{ login_sub:"Sign in with your company email", password:"Password", login:"Sign in", logout:"Sign out", login_fail:"Sign-in failed: ", no_profile:"This account has no Portal access yet. Please contact your manager.", manager:" (Manager)", last_sync:"Last sync",
+ en:{ login_sub:"Sign in with your company email", chpw:"Change password", chpw_ask:"Enter a new password (at least 8 characters):", chpw_ok:"✅ Password changed. Use the new one next time.", chpw_short:"Too short — at least 8 characters.", password:"Password", login:"Sign in", logout:"Sign out", login_fail:"Sign-in failed: ", no_profile:"This account has no Portal access yet. Please contact your manager.", manager:" (Manager)", last_sync:"Last sync",
   tab_overview:"Overview", tab_team:"CSC Performance", tab_tasks:"Today's Tasks", tab_mytasks:"My Tasks Today", tab_list:"Customers", tab_mylist:"My Customers", tab_trend:"Trends", tab_settings:"Settings", tab_help:"Definitions",
   ov_title:"Overview · Today", ov_sub:"Only leads in the active follow-up queue (APPT / SHOW UP / NOT INTERESTED / REJECTED and branch / HR accounts excluded). Click any number to see the customers behind it.",
   c_active:"Total Active Leads", c_hotnew:"🔥 Hot · New", c_hotex:"🔥 Hot · EX", c_warmnew:"🟠 Warm · New", c_warmex:"🟠 Warm · EX", c_cold:"🔵 Cold", c_pending:"Pending Follow-ups", c_overdue:"Overdue", c_waiting:"Customers Waiting", c_rate:"Today's Completion", c_tasks:"tasks", c_noowner:"⚠️ No Owner", c_noowner_hint:"Ex-staff / Winy leads — please reassign",
@@ -184,6 +184,7 @@ function applyStatic(){
   document.querySelectorAll("[data-i]").forEach(el=>el.textContent=t(el.dataset.i));
   document.querySelectorAll(".langBtn").forEach(b=>b.textContent = LANG==="zh" ? "EN" : "中文");
   const lo=$("#logout"); if(lo) lo.textContent=t("logout");
+  const cp=$("#chpw"); if(cp) cp.textContent=t("chpw");
 }
 document.addEventListener("click", e=>{ if(e.target.closest(".langBtn")){ LANG = LANG==="zh"?"en":"zh"; try{ localStorage.setItem("lang",LANG); }catch{} applyStatic(); if(ME){ $("#whoName").textContent=(ME.display_name||ME.email)+(ME.role==="manager"?t("manager"):""); buildTabs(STATE.tab); loadSync(); } } });
 
@@ -222,6 +223,12 @@ $("#loginBtn").onclick = async ()=>{
   if(error){ $("#lerr").textContent=t("login_fail")+error.message; return; } boot();
 };
 $("#pw").addEventListener("keydown", e=>{ if(e.key==="Enter") $("#loginBtn").click(); });
+$("#chpw").onclick = async ()=>{
+  const p = window.prompt(t("chpw_ask")); if(p==null) return;
+  if(p.length<8){ window.alert(t("chpw_short")); return; }
+  const { error } = await sb.auth.updateUser({ password:p });
+  window.alert(error ? ("❌ "+error.message) : t("chpw_ok"));
+};
 $("#logout").onclick = async ()=>{ await sb.auth.signOut(); location.reload(); };
 
 async function loadSync(){
