@@ -254,7 +254,14 @@ async function todayStats(){
 }
 let EXCL = null;
 async function loadExcl(){ if(EXCL) return EXCL; const { data } = await sb.from("settings").select("key,value"); EXCL={}; (data||[]).forEach(r=>EXCL[r.key]=r.value); return EXCL; }
-function excludedAssignee(id){ return (EXCL?.excluded_assignee_ids||[]).includes(Number(id)); }
+function excludedAssignee(id){ id=Number(id); return (EXCL?.excluded_assignee_ids||[]).includes(id) || (EXCL?.unowned_assignee_ids||[]).includes(id) || Object.keys(EXCL?.user_aliases||{}).includes(String(id)); }
+let CSC_OPTS = null;
+async function cscOptions(){
+  if(CSC_OPTS) return CSC_OPTS;
+  const rows = await todayStats();
+  CSC_OPTS = rows.filter(r=>(r.stats.assigned||0)>0).map(r=>[r.csc_id, USERS[r.csc_id]||String(r.csc_id)]).sort((a,b)=>a[1].localeCompare(b[1]));
+  return CSC_OPTS;
+}
 function sum(rows,k){ return rows.reduce((a,r)=>a+(Number(r.stats[k])||0),0); }
 
 // ---------- Overview (manager)
@@ -312,7 +319,7 @@ async function viewTasks(){
   $("#main").innerHTML = `<h2>${isMgr?t("tasks_title_mgr"):t("tab_mytasks")}</h2><div class="sub">${t("tasks_sub")}</div>
   ${isMgr?`<div class="filters" style="max-width:340px"><div><label>${t("col_csc")}</label><select id="tcsc"><option value="">${t("all")}</option></select></div></div>`:""}
   <div class="grid" id="tcards"></div><div id="tlist"></div><div class="pager" id="tpager"></div>`;
-  if(isMgr){ const sel=$("#tcsc"); Object.entries(USERS).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([id,n])=>{ if(!excludedAssignee(id)) sel.insertAdjacentHTML("beforeend",`<option value="${id}">${esc(n)}</option>`); }); sel.onchange=()=>loadTasks(0); }
+  if(isMgr){ const sel=$("#tcsc"); (await cscOptions()).forEach(([id,n])=>sel.insertAdjacentHTML("beforeend",`<option value="${id}">${esc(n)}</option>`)); sel.onchange=()=>loadTasks(0); }
   loadTasks(0);
 }
 async function loadTasks(page){
@@ -342,7 +349,7 @@ async function viewList(opts){
   await loadExcl();
   if(!opts?.keep) STATE.list = { title:t(ME.role==="manager"?"tab_list":"tab_mylist"), filters:{ in_queue:true }, page:0 };
   const f = STATE.list.filters, isMgr = ME.role==="manager", S=ST();
-  const lcs = ["NO ANSWER","POTENTIAL","WINNER PROJECT","POSTPONED","APPT","SHOW UP","NOT INTERESTED","REJECTED"];
+  const lcs = ["NEW LEAD","NO ANSWER","POTENTIAL","WINNER PROJECT","POSTPONED","APPT","SHOW UP","NOT INTERESTED","REJECTED","SPAM","EMPLOYEE"];
   $("#main").innerHTML = `<h2>${esc(STATE.list.title)}</h2>
   <div class="panel"><div class="filters">
     <div><label>${t("f_search")}</label><input id="f_q" placeholder="${t("f_search_ph")}"></div>
@@ -360,7 +367,7 @@ async function viewList(opts){
   </div>
   <div style="display:flex;gap:8px"><button class="btn pri" id="fgo">${t("apply")}</button><button class="btn" id="freset">${t("clear")}</button></div></div>
   <div class="chips" id="chips"></div><div class="panel tw" id="ltab"></div>`;
-  if(isMgr){ const sel=$("#f_as"); Object.entries(USERS).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([id,n])=>sel.insertAdjacentHTML("beforeend",`<option value="${id}">${esc(n)}</option>`)); }
+  if(isMgr){ const sel=$("#f_as"); (await cscOptions()).forEach(([id,n])=>sel.insertAdjacentHTML("beforeend",`<option value="${id}">${esc(n)}</option>`)); }
   const set=(id,v)=>{ const el=$("#"+id); if(el&&v!=null) el.value=v; };
   set("f_q",f.q); set("f_as", f.unowned ? "none" : f.assignee_id); set("f_t",f.temperature); set("f_ty",f.lead_type); set("f_lc",f.lifecycle);
   set("f_st", Array.isArray(f.status)&&f.status.length===1?f.status[0]:""); set("f_c1",f.c1); set("f_c2",f.c2); set("f_r1",f.r1); set("f_r2",f.r2); set("f_u1",f.u1); set("f_u2",f.u2); set("f_ad",f.ad); set("f_src",f.src); set("f_all", f.all?"1":"");
@@ -481,7 +488,7 @@ async function viewSettings(){
   $("#saveSet").onclick = async ()=>{ const msg=$("#setMsg"); msg.textContent=t("saving");
     for(const inp of document.querySelectorAll("#sets input")){ let v; try{ v=JSON.parse(inp.value); }catch{ msg.textContent=t("bad_fmt")+inp.dataset.k; return; }
       if(JSON.stringify(v)!==JSON.stringify(V[inp.dataset.k])){ const { error } = await sb.from("settings").update({ value:v, updated_at:new Date().toISOString() }).eq("key",inp.dataset.k); if(error){ msg.textContent="❌ "+error.message; return; } } }
-    EXCL=null; msg.textContent=t("saved"); };
+    EXCL=null; CSC_OPTS=null; msg.textContent=t("saved"); };
 }
 
 // ---------- Help / definitions
