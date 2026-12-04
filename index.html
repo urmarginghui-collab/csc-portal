@@ -97,12 +97,12 @@ td .cl.z{color:#adb5bd;font-weight:400}
 </head>
 <body>
 <div id="loginView" class="login hidden">
-  <div class="logo" style="font-size:20px;margin-bottom:6px">UR Klinik · <span>CSC Portal</span></div>
-  <div class="sub" style="margin:0 0 18px">请用公司给你的 email 登入</div>
+  <div style="display:flex;justify-content:space-between;align-items:center"><div class="logo" style="font-size:20px;margin-bottom:6px">UR Klinik · <span>CSC Portal</span></div><button class="btn sm langBtn"></button></div>
+  <div class="sub" style="margin:0 0 18px" data-i="login_sub"></div>
   <label>Email</label><input id="em" type="email" autocomplete="username">
-  <label>密码</label><input id="pw" type="password" autocomplete="current-password">
+  <label data-i="password"></label><input id="pw" type="password" autocomplete="current-password">
   <div class="err" id="lerr"></div>
-  <button class="btn pri" style="width:100%" id="loginBtn">登入</button>
+  <button class="btn pri" style="width:100%" id="loginBtn" data-i="login"></button>
 </div>
 
 <div id="app" class="hidden">
@@ -110,7 +110,8 @@ td .cl.z{color:#adb5bd;font-weight:400}
     <div class="logo">UR Klinik · <span>CSC Portal</span></div>
     <div class="tabs" id="tabs"></div>
     <div class="sync" id="sync"></div>
-    <div class="who"><span id="whoName"></span> · <button class="link" id="logout">登出</button></div>
+    <button class="btn sm langBtn"></button>
+    <div class="who"><span id="whoName"></span> · <button class="link" id="logout"></button></div>
   </div>
   <main id="main"></main>
 </div>
@@ -121,56 +122,127 @@ const SB_URL = "https://uscurznhsjuulomawled.supabase.co";
 const SB_KEY = "sb_publishable_9Crm0bdUzNTzvoTXkJwT0Q_BOnGyNkE";
 const sb = supabase.createClient(SB_URL, SB_KEY);
 
+// ---------- language
+let LANG = (()=>{ try{ return localStorage.getItem("lang")||"zh"; }catch{ return "zh"; } })();
+const I = {
+ zh:{ login_sub:"请用公司给你的 email 登入", password:"密码", login:"登入", logout:"登出", login_fail:"登入失败：", no_profile:"这个账号还没有开通 Portal 权限，请联络 manager。", manager:"（Manager）", last_sync:"最后同步",
+  tab_overview:"总览", tab_team:"CSC 表现", tab_tasks:"今日任务", tab_mytasks:"我的今日任务", tab_list:"客户名单", tab_mylist:"我的客户", tab_trend:"趋势", tab_settings:"设定", tab_help:"指标说明",
+  ov_title:"总览 · 今天", ov_sub:"只算\"跟进名单\"里的客户（已排除 APPT / SHOW UP / NOT INTERESTED / REJECTED 和分行 / HR 账号）。每个数字都可以按，看背后的客户。",
+  c_active:"全部 Active Leads", c_hotnew:"🔥 Hot · New", c_hotex:"🔥 Hot · EX", c_warmnew:"🟠 Warm · New", c_warmex:"🟠 Warm · EX", c_cold:"🔵 Cold", c_pending:"要跟进 Pending", c_overdue:"Overdue 过期", c_waiting:"客户在等回复", c_rate:"今日完成率", c_tasks:"个任务", c_noowner:"⚠️ 没人负责", c_noowner_hint:"离职 staff / Winy 名下，请重新分配",
+  urgent:"⚠️ 需要马上处理",
+  team_title:"CSC 表现 · 今天", team_sub:"按任何数字，就会打开背后的客户名单。平均回复时间 = 过去 7 天，客户发信息到 CSC 第一次回复的平均时间。",
+  col_csc:"CSC", col_assigned:"负责 Leads", col_required:"要跟进", col_fu_today:"今天已跟进", col_overdue:"Overdue", col_waiting:"客户在等", col_rate:"完成率", col_avg:"平均回复", no_data:"还没有资料", loading:"载入中…",
+  min:" 分钟", hr:" 小时", tasks_of:"今日任务",
+  tasks_title_mgr:"今日任务（全部 CSC）", tasks_sub:"已经按紧急程度排好：① 客户在等 → ② Hot → ③ Warm 过期 → ④ Warm 到期 → ⑤ Cold 到期。在 Respond.io 回复之后，这里大约 5 分钟内会自动更新。", all:"全部", none_due:"🎉 没有要跟进的客户",
+  p1:"客户在等 CSC 回复", p2:"Hot Lead 要跟进", p3:"Warm Lead 已过期", p4:"Warm Lead 今天到期", p5:"Cold Lead 到期", p9:"不急",
+  k1:"客户在等", k2:"Hot 要跟进", k3:"Warm 过期", k4:"Warm 到期", k5:"Cold 到期",
+  m_last_reply:"客户最后回复：", m_last_fu:"最后跟进：", m_times:"跟进 {n} 次", m_due:"到期：", open:"打开 Respond.io ↗", open_s:"打开 ↗", no_name:"(没有名字)",
+  r_wait:"客户最后讲话，还在等 CSC 回复", r_done:"今天已经跟进了", r_never:"还没有任何 CSC 跟进过", r_hot:"正在聊的 Hot Lead，已到跟进时间", r_warm:"客户之前有回，已经超过跟进时间没跟进", r_cold:"客户从没真正回复，已到定期跟进时间", r_notdue:"还没到跟进时间",
+  list_title:"客户名单", f_search:"搜寻客户名字", f_search_ph:"输入名字…", f_csc:"CSC / Assignee", f_temp:"Lead 温度", f_type:"New / EX", f_status:"跟进状态", f_c1:"建档日期 从", f_c2:"建档日期 到", f_r1:"客户最后回复 从", f_r2:"客户最后回复 到", f_u1:"最后跟进 从", f_u2:"最后跟进 到", f_ad:"Ads Name（包含）", f_src:"Lead Source（包含）", f_incl:"包括已排除的客户？", f_incl_no:"不包括（只看跟进名单）", f_incl_yes:"包括 APPT / SHOW UP 等", f_owner:"负责人", f_noowner:"⚠️ 没人负责", apply:"套用", clear:"清除",
+  ch_status:"状态: ", ch_search:"搜寻: ", ch_waiting:"客户在等", ch_tasks:"今天的任务清单", ch_futoday:"今天已跟进", ch_all:"包括已排除", ch_neglect:"超过 14 天没跟进的 Hot/Warm",
+  th_cust:"客户", th_temp:"温度", th_type:"New/EX", th_lc:"Lifecycle", th_csc:"CSC", th_lastr:"客户最后回复", th_lastf:"最后 CSC 跟进", th_cnt:"跟进次数", th_status:"状态", th_done:"任务完成", th_reason:"原因", done_no:"❌ 还没", not_yours:"(已不在你名下)", empty_list:"没有符合的客户",
+  see_all:"看全部 {n} 个 →", total:"共 {n} 个 · 第 {p}/{t} 页", prev:"‹ 上一页", next:"下一页 ›",
+  trend_title:"趋势（最近 30 天）", trend_sub:"每天晚上 12 点会把当天的数字\"冻结\"保存。今天的数字会一直更新到午夜。", tr_temp:"Lead 温度变化", tr_neglect:"被忽略的 Leads（Hot/Warm 超过 14 天没有 CSC 跟进）",
+  td_date:"日期", td_tasks:"任务", td_done:"完成", td_rate:"完成率", td_fu:"已跟进客户", td_over:"Overdue", td_wait:"客户在等", td_neg:"被忽略", tr_empty:"还没有历史资料（从今天开始记录）", tr_empty2:"从今天开始记录变化",
+  te_ch:"Cold → Hot", te_cw:"Cold → Warm", te_wh:"Warm → Hot（含 EX 重新活跃）", te_cool:"Hot 变冷", te_appt:"变成 APPT",
+  set_title:"设定", set_sub:"改了之后，下一次同步（最多 5 分钟）就会用新规则重新计算。", save:"储存", saving:"储存中…", saved:"✅ 已储存，最多 5 分钟后生效", bad_fmt:"❌ 格式不对：",
+  help_title:"每个数字是怎么算的",
+  ago_min:" 分钟前", ago_hr:" 小时前", ago_day:" 天前", never:"从没", unassigned:"没人负责"
+ },
+ en:{ login_sub:"Sign in with your company email", password:"Password", login:"Sign in", logout:"Sign out", login_fail:"Sign-in failed: ", no_profile:"This account has no Portal access yet. Please contact your manager.", manager:" (Manager)", last_sync:"Last sync",
+  tab_overview:"Overview", tab_team:"CSC Performance", tab_tasks:"Today's Tasks", tab_mytasks:"My Tasks Today", tab_list:"Customers", tab_mylist:"My Customers", tab_trend:"Trends", tab_settings:"Settings", tab_help:"Definitions",
+  ov_title:"Overview · Today", ov_sub:"Only leads in the active follow-up queue (APPT / SHOW UP / NOT INTERESTED / REJECTED and branch / HR accounts excluded). Click any number to see the customers behind it.",
+  c_active:"Total Active Leads", c_hotnew:"🔥 Hot · New", c_hotex:"🔥 Hot · EX", c_warmnew:"🟠 Warm · New", c_warmex:"🟠 Warm · EX", c_cold:"🔵 Cold", c_pending:"Pending Follow-ups", c_overdue:"Overdue", c_waiting:"Customers Waiting", c_rate:"Today's Completion", c_tasks:"tasks", c_noowner:"⚠️ No Owner", c_noowner_hint:"Ex-staff / Winy leads — please reassign",
+  urgent:"⚠️ Needs action now",
+  team_title:"CSC Performance · Today", team_sub:"Click any number to open the customer list. Avg response = last 7 days, from a customer message to the CSC's first reply.",
+  col_csc:"CSC", col_assigned:"Assigned", col_required:"Follow-up Req.", col_fu_today:"Followed Up Today", col_overdue:"Overdue", col_waiting:"Waiting", col_rate:"Completion", col_avg:"Avg Response", no_data:"No data yet", loading:"Loading…",
+  min:" min", hr:" h", tasks_of:"Today's tasks",
+  tasks_title_mgr:"Today's Tasks (all CSCs)", tasks_sub:"Sorted by urgency: ① customer waiting → ② Hot → ③ Warm overdue → ④ Warm due → ⑤ Cold due. After you reply in Respond.io this updates within ~5 minutes.", all:"All", none_due:"🎉 Nothing to follow up",
+  p1:"Customer waiting for CSC reply", p2:"Hot lead needs follow-up", p3:"Warm lead overdue", p4:"Warm lead due today", p5:"Cold lead due", p9:"Not urgent",
+  k1:"Customer waiting", k2:"Hot due", k3:"Warm overdue", k4:"Warm due", k5:"Cold due",
+  m_last_reply:"Last reply: ", m_last_fu:"Last follow-up: ", m_times:"{n} follow-ups", m_due:"Due: ", open:"Open in Respond.io ↗", open_s:"Open ↗", no_name:"(no name)",
+  r_wait:"Customer spoke last and is waiting for a CSC reply", r_done:"Already followed up today", r_never:"No CSC has ever followed up", r_hot:"Active Hot lead — follow-up is due", r_warm:"Customer replied before; follow-up is past due", r_cold:"Customer never really replied; scheduled follow-up is due", r_notdue:"Not due yet",
+  list_title:"Customers", f_search:"Search customer name", f_search_ph:"Type a name…", f_csc:"CSC / Assignee", f_temp:"Temperature", f_type:"New / EX", f_status:"Follow-up status", f_c1:"Created from", f_c2:"Created to", f_r1:"Last reply from", f_r2:"Last reply to", f_u1:"Last follow-up from", f_u2:"Last follow-up to", f_ad:"Ads Name (contains)", f_src:"Lead Source (contains)", f_incl:"Include excluded?", f_incl_no:"No (active queue only)", f_incl_yes:"Include APPT / SHOW UP etc.", f_owner:"Owner", f_noowner:"⚠️ No owner", apply:"Apply", clear:"Clear",
+  ch_status:"Status: ", ch_search:"Search: ", ch_waiting:"Customer waiting", ch_tasks:"Today's task list", ch_futoday:"Followed up today", ch_all:"Incl. excluded", ch_neglect:"Hot/Warm not followed up for 14+ days",
+  th_cust:"Customer", th_temp:"Temp", th_type:"New/EX", th_lc:"Lifecycle", th_csc:"CSC", th_lastr:"Last reply", th_lastf:"Last CSC follow-up", th_cnt:"Follow-ups", th_status:"Status", th_done:"Task done", th_reason:"Reason", done_no:"❌ Not yet", not_yours:"(no longer yours)", empty_list:"No matching customers",
+  see_all:"See all {n} →", total:"{n} total · page {p}/{t}", prev:"‹ Prev", next:"Next ›",
+  trend_title:"Trends (last 30 days)", trend_sub:"Each day's numbers are frozen at midnight. Today's numbers keep updating until then.", tr_temp:"Temperature changes", tr_neglect:"Neglected leads (Hot/Warm, no CSC follow-up for 14+ days)",
+  td_date:"Date", td_tasks:"Tasks", td_done:"Done", td_rate:"Rate", td_fu:"Customers followed up", td_over:"Overdue", td_wait:"Waiting", td_neg:"Neglected", tr_empty:"No history yet (recording starts today)", tr_empty2:"Recording starts today",
+  te_ch:"Cold → Hot", te_cw:"Cold → Warm", te_wh:"Warm → Hot (incl. EX reactivated)", te_cool:"Hot cooled down", te_appt:"Became APPT",
+  set_title:"Settings", set_sub:"Changes apply at the next sync (within 5 minutes).", save:"Save", saving:"Saving…", saved:"✅ Saved — applies within 5 minutes", bad_fmt:"❌ Invalid format: ",
+  help_title:"How every number is calculated",
+  ago_min:" min ago", ago_hr:" h ago", ago_day:" d ago", never:"Never", unassigned:"No owner"
+ }
+};
+const t = (k, v={}) => { let s=(I[LANG][k] ?? I.zh[k] ?? k); for(const [a,b] of Object.entries(v)) s=s.replace("{"+a+"}",b); return s; };
+const ST = () => LANG==="zh"
+  ? { CUSTOMER_WAITING:"客户在等", FOLLOW_UP_REQUIRED:"今天要跟进", OVERDUE:"Overdue 过期", FOLLOWED_UP:"今天已跟进", NOT_DUE_YET:"还没到期" }
+  : { CUSTOMER_WAITING:"Customer Waiting", FOLLOW_UP_REQUIRED:"Follow Up Required", OVERDUE:"Overdue", FOLLOWED_UP:"Followed Up", NOT_DUE_YET:"Not Due Yet" };
 const T = { HOT:"Hot", WARM:"Warm", COLD:"Cold", NEW:"New", EX:"EX" };
-const ST = { CUSTOMER_WAITING:"客户在等", FOLLOW_UP_REQUIRED:"今天要跟进", OVERDUE:"Overdue 过期", FOLLOWED_UP:"今天已跟进", NOT_DUE_YET:"还没到期" };
-const PR = {1:"客户在等 CSC 回复",2:"Hot Lead 要跟进",3:"Warm Lead 已过期",4:"Warm Lead 今天到期",5:"Cold Lead 到期",9:"不急"};
+function applyStatic(){
+  document.documentElement.lang = LANG==="zh" ? "zh" : "en";
+  document.querySelectorAll("[data-i]").forEach(el=>el.textContent=t(el.dataset.i));
+  document.querySelectorAll(".langBtn").forEach(b=>b.textContent = LANG==="zh" ? "EN" : "中文");
+  const lo=$("#logout"); if(lo) lo.textContent=t("logout");
+}
+document.addEventListener("click", e=>{ if(e.target.closest(".langBtn")){ LANG = LANG==="zh"?"en":"zh"; try{ localStorage.setItem("lang",LANG); }catch{} applyStatic(); if(ME){ $("#whoName").textContent=(ME.display_name||ME.email)+(ME.role==="manager"?t("manager"):""); buildTabs(STATE.tab); loadSync(); } } });
+
 let ME = null, USERS = {}, STATE = { tab:null, list:{ filters:{}, page:0, title:"" } };
 const $ = (s,el=document)=>el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = d => { if(!d) return "—"; const x=new Date(d); return x.toLocaleString("en-GB",{timeZone:"Asia/Kuala_Lumpur",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false}); };
-const ago = d => { if(!d) return "从没"; const h=(Date.now()-new Date(d))/36e5; if(h<1) return Math.max(1,Math.round(h*60))+" 分钟前"; if(h<48) return Math.round(h)+" 小时前"; return Math.round(h/24)+" 天前"; };
+const ago = d => { if(!d) return t("never"); const h=(Date.now()-new Date(d))/36e5; if(h<1) return Math.max(1,Math.round(h*60))+t("ago_min"); if(h<48) return Math.round(h)+t("ago_hr"); return Math.round(h/24)+t("ago_day"); };
 const todayMY = () => new Date(Date.now()+8*36e5).toISOString().slice(0,10);
 const pct = (a,b) => b ? Math.round(a*100/b)+"%" : "—";
+const ownerName = r => r.assignee_id ? r.assignee_name : t("unassigned");
+function reasonOf(r){
+  if(r.customer_waiting) return t("r_wait");
+  if(r.followup_status==="FOLLOWED_UP") return t("r_done");
+  if(r.followup_status==="NOT_DUE_YET") return t("r_notdue");
+  if(!r.last_human_followup_at) return t("r_never");
+  return t(r.temperature==="HOT"?"r_hot":r.temperature==="WARM"?"r_warm":"r_cold");
+}
 
 // ---------- auth
 async function boot(){
+  applyStatic();
   const { data:{ session } } = await sb.auth.getSession();
   if(!session){ show("login"); return; }
   const { data: prof } = await sb.from("profiles").select("*").eq("user_id", session.user.id).maybeSingle();
-  if(!prof){ show("login"); $("#lerr").textContent="这个账号还没有开通 Portal 权限，请联络 manager。"; await sb.auth.signOut(); return; }
+  if(!prof){ show("login"); $("#lerr").textContent=t("no_profile"); await sb.auth.signOut(); return; }
   ME = prof;
   const { data: us } = await sb.from("rio_users").select("id,first_name,last_name,team");
   (us||[]).forEach(u=>USERS[u.id]=((u.first_name||"")+" "+(u.last_name||"")).trim());
-  $("#whoName").textContent = (prof.display_name || prof.email) + (prof.role==="manager" ? "（Manager）" : "");
+  $("#whoName").textContent = (prof.display_name || prof.email) + (prof.role==="manager" ? t("manager") : "");
   buildTabs(); show("app"); loadSync(); setInterval(loadSync, 60000);
 }
 function show(v){ $("#loginView").classList.toggle("hidden", v!=="login"); $("#app").classList.toggle("hidden", v!=="app"); }
 $("#loginBtn").onclick = async ()=>{
   $("#lerr").textContent=""; const { error } = await sb.auth.signInWithPassword({ email:$("#em").value.trim(), password:$("#pw").value });
-  if(error){ $("#lerr").textContent="登入失败："+error.message; return; } boot();
+  if(error){ $("#lerr").textContent=t("login_fail")+error.message; return; } boot();
 };
 $("#pw").addEventListener("keydown", e=>{ if(e.key==="Enter") $("#loginBtn").click(); });
 $("#logout").onclick = async ()=>{ await sb.auth.signOut(); location.reload(); };
 
 async function loadSync(){
   const { data } = await sb.from("portal_meta").select("v").eq("k","refreshed_at").maybeSingle();
-  const t = data?.v; const mins = t ? (Date.now()-new Date(t))/6e4 : 1e9;
+  const ts = data?.v; const mins = ts ? (Date.now()-new Date(ts))/6e4 : 1e9;
   const cls = mins<15 ? "" : mins<60 ? "late" : "dead";
-  $("#sync").innerHTML = `<span class="dot ${cls}"></span>最后同步 <b>${t?fmt(t):"—"}</b>`;
+  $("#sync").innerHTML = `<span class="dot ${cls}"></span>${t("last_sync")} <b>${ts?fmt(ts):"—"}</b>`;
 }
 
 // ---------- tabs
-function buildTabs(){
+function buildTabs(keep){
   const tabs = ME.role==="manager"
-    ? [["overview","总览"],["team","CSC 表现"],["tasks","今日任务"],["list","客户名单"],["trend","趋势"],["settings","设定"],["help","指标说明"]]
-    : [["tasks","我的今日任务"],["list","我的客户"],["help","指标说明"]];
-  $("#tabs").innerHTML = tabs.map(([k,v])=>`<button class="tab" data-t="${k}">${v}</button>`).join("");
+    ? [["overview","tab_overview"],["team","tab_team"],["tasks","tab_tasks"],["list","tab_list"],["trend","tab_trend"],["settings","tab_settings"],["help","tab_help"]]
+    : [["tasks","tab_mytasks"],["list","tab_mylist"],["help","tab_help"]];
+  $("#tabs").innerHTML = tabs.map(([k,v])=>`<button class="tab" data-t="${k}">${t(v)}</button>`).join("");
   $("#tabs").onclick = e=>{ const b=e.target.closest(".tab"); if(b) go(b.dataset.t); };
-  go(tabs[0][0]);
+  go(keep && tabs.some(x=>x[0]===keep) ? keep : tabs[0][0], keep==="list" ? {keep:true} : undefined);
 }
-function go(t, opts){
-  STATE.tab=t; document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("on", b.dataset.t===t));
-  ({overview:viewOverview, team:viewTeam, tasks:viewTasks, list:viewList, trend:viewTrend, settings:viewSettings, help:viewHelp})[t](opts);
+function go(tb, opts){
+  STATE.tab=tb; document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("on", b.dataset.t===tb));
+  ({overview:viewOverview, team:viewTeam, tasks:viewTasks, list:viewList, trend:viewTrend, settings:viewSettings, help:viewHelp})[tb](opts);
   window.scrollTo(0,0);
 }
 function openList(title, filters){ STATE.list = { title, filters:{...filters}, page:0 }; go("list", {keep:true}); }
@@ -188,122 +260,125 @@ function sum(rows,k){ return rows.reduce((a,r)=>a+(Number(r.stats[k])||0),0); }
 // ---------- Overview (manager)
 async function viewOverview(){
   await loadExcl();
-  $("#main").innerHTML = `<h2>总览 · 今天</h2><div class="sub">只算"跟进名单"里的客户（已排除 APPT / SHOW UP / NOT INTERESTED / REJECTED 和分行账号）。每个数字都可以按，看背后的客户。</div><div class="grid" id="cards"></div><div class="panel"><h3>⚠️ 需要马上处理</h3><div id="urgent" class="tw"></div></div>`;
-  const rows = await todayStats();
+  $("#main").innerHTML = `<h2>${t("ov_title")}</h2><div class="sub">${t("ov_sub")}</div><div class="grid" id="cards"></div><div class="panel"><h3>${t("urgent")}</h3><div id="urgent" class="tw"></div></div>`;
+  const [rows, no] = await Promise.all([todayStats(), sb.from("lead_state").select("id",{count:"exact",head:true}).eq("in_queue",true).is("assignee_id",null)]);
   const tasks = sum(rows,"tasks"), done = sum(rows,"tasks_done");
   const C = [
-    ["全部 Active Leads","", sum(rows,"assigned"), {in_queue:true}],
-    ["🔥 Hot · New","hot", sum(rows,"hot_new"), {in_queue:true,temperature:"HOT",lead_type:"NEW"}],
-    ["🔥 Hot · EX","hot", sum(rows,"hot_ex"), {in_queue:true,temperature:"HOT",lead_type:"EX"}],
-    ["🟠 Warm · New","warm", sum(rows,"warm_new"), {in_queue:true,temperature:"WARM",lead_type:"NEW"}],
-    ["🟠 Warm · EX","warm", sum(rows,"warm_ex"), {in_queue:true,temperature:"WARM",lead_type:"EX"}],
-    ["🔵 Cold","cold", sum(rows,"cold"), {in_queue:true,temperature:"COLD"}],
-    ["要跟进 Pending","", sum(rows,"required"), {in_queue:true,status:["FOLLOW_UP_REQUIRED","OVERDUE","CUSTOMER_WAITING"]}],
-    ["Overdue 过期","bad", sum(rows,"overdue"), {in_queue:true,status:["OVERDUE"]}],
-    ["客户在等回复","wait", sum(rows,"waiting"), {in_queue:true,customer_waiting:true}],
-    ["今日完成率","ok", pct(done,tasks), {task_today:true}, `${done} / ${tasks} 个任务`],
+    ["c_active","", sum(rows,"assigned"), {in_queue:true, owned:true}],
+    ["c_hotnew","hot", sum(rows,"hot_new"), {in_queue:true,owned:true,temperature:"HOT",lead_type:"NEW"}],
+    ["c_hotex","hot", sum(rows,"hot_ex"), {in_queue:true,owned:true,temperature:"HOT",lead_type:"EX"}],
+    ["c_warmnew","warm", sum(rows,"warm_new"), {in_queue:true,owned:true,temperature:"WARM",lead_type:"NEW"}],
+    ["c_warmex","warm", sum(rows,"warm_ex"), {in_queue:true,owned:true,temperature:"WARM",lead_type:"EX"}],
+    ["c_cold","cold", sum(rows,"cold"), {in_queue:true,owned:true,temperature:"COLD"}],
+    ["c_pending","", sum(rows,"required"), {in_queue:true,owned:true,status:["FOLLOW_UP_REQUIRED","OVERDUE","CUSTOMER_WAITING"]}],
+    ["c_overdue","bad", sum(rows,"overdue"), {in_queue:true,owned:true,status:["OVERDUE"]}],
+    ["c_waiting","wait", sum(rows,"waiting"), {in_queue:true,owned:true,customer_waiting:true}],
+    ["c_rate","ok", pct(done,tasks), {task_today:true}, `${done} / ${tasks} ${t("c_tasks")}`],
+    ["c_noowner","warm", no.count||0, {in_queue:true,unowned:true}, t("c_noowner_hint")],
   ];
-  $("#cards").innerHTML = C.map((c,i)=>`<div class="card ${c[1]}" data-i="${i}"><div class="lbl">${c[0]}</div><div class="num">${typeof c[2]==="number"?c[2].toLocaleString():c[2]}</div>${c[4]?`<div class="hint">${c[4]}</div>`:""}</div>`).join("");
-  $("#cards").onclick = e=>{ const el=e.target.closest(".card"); if(!el) return; const c=C[el.dataset.i]; openList(c[0], c[3]); };
-  await renderLeadTable($("#urgent"), { in_queue:true, status:["CUSTOMER_WAITING","OVERDUE"] }, 0, 10, true);
+  $("#cards").innerHTML = C.map((c,i)=>`<div class="card ${c[1]}" data-i="${i}"><div class="lbl">${t(c[0])}</div><div class="num">${typeof c[2]==="number"?c[2].toLocaleString():c[2]}</div>${c[4]?`<div class="hint">${c[4]}</div>`:""}</div>`).join("");
+  $("#cards").onclick = e=>{ const el=e.target.closest(".card"); if(!el) return; const c=C[el.dataset.i]; openList(t(c[0]), c[3]); };
+  await renderLeadTable($("#urgent"), { in_queue:true, owned:true, status:["CUSTOMER_WAITING","OVERDUE"] }, 0, 10, true);
 }
 
 // ---------- Team table (manager)
 async function viewTeam(){
   await loadExcl();
-  $("#main").innerHTML = `<h2>CSC 表现 · 今天</h2><div class="sub">按任何数字，就会打开背后的客户名单。平均回复时间 = 过去 7 天，客户发信息到 CSC 第一次回复的平均时间。</div><div class="panel tw" id="tt">载入中…</div>`;
+  $("#main").innerHTML = `<h2>${t("team_title")}</h2><div class="sub">${t("team_sub")}</div><div class="panel tw" id="tt">${t("loading")}</div>`;
   const [rows, rt] = await Promise.all([todayStats(), sb.rpc("csc_response_times",{days:7})]);
   const RT={}; (rt.data||[]).forEach(r=>RT[r.csc_id]=r);
   rows.sort((a,b)=>(b.stats.assigned||0)-(a.stats.assigned||0));
-  const cols = [["assigned","负责 Leads",{in_queue:true}],["hot_new","Hot New",{in_queue:true,temperature:"HOT",lead_type:"NEW"}],["hot_ex","Hot EX",{in_queue:true,temperature:"HOT",lead_type:"EX"}],["warm_new","Warm New",{in_queue:true,temperature:"WARM",lead_type:"NEW"}],["warm_ex","Warm EX",{in_queue:true,temperature:"WARM",lead_type:"EX"}],["cold","Cold",{in_queue:true,temperature:"COLD"}],["required","要跟进",{in_queue:true,status:["FOLLOW_UP_REQUIRED","OVERDUE","CUSTOMER_WAITING"]}],["followed_up_today","今天已跟进",{followed_today_by:true}],["overdue","Overdue",{in_queue:true,status:["OVERDUE"]}],["waiting","客户在等",{in_queue:true,customer_waiting:true}]];
-  let h = `<table><thead><tr><th>CSC</th>${cols.map(c=>`<th>${c[1]}</th>`).join("")}<th>完成率</th><th>平均回复</th></tr></thead><tbody>`;
+  const cols = [["assigned","col_assigned",{in_queue:true}],["hot_new","Hot New",{in_queue:true,temperature:"HOT",lead_type:"NEW"}],["hot_ex","Hot EX",{in_queue:true,temperature:"HOT",lead_type:"EX"}],["warm_new","Warm New",{in_queue:true,temperature:"WARM",lead_type:"NEW"}],["warm_ex","Warm EX",{in_queue:true,temperature:"WARM",lead_type:"EX"}],["cold","Cold",{in_queue:true,temperature:"COLD"}],["required","col_required",{in_queue:true,status:["FOLLOW_UP_REQUIRED","OVERDUE","CUSTOMER_WAITING"]}],["followed_up_today","col_fu_today",{followed_today_by:true}],["overdue","col_overdue",{in_queue:true,status:["OVERDUE"]}],["waiting","col_waiting",{in_queue:true,customer_waiting:true}]];
+  let h = `<table><thead><tr><th>${t("col_csc")}</th>${cols.map(c=>`<th>${t(c[1])}</th>`).join("")}<th>${t("col_rate")}</th><th>${t("col_avg")}</th></tr></thead><tbody>`;
   for(const r of rows){
     const s=r.stats, name=USERS[r.csc_id]||r.csc_id;
     h += `<tr><td><b>${esc(name)}</b></td>` + cols.map(c=>{ const v=s[c[0]]||0; return `<td class="n"><span class="cl ${v?"":"z"}" data-csc="${r.csc_id}" data-c="${c[0]}">${v}</span></td>`; }).join("")
       + `<td class="n"><span class="cl" data-csc="${r.csc_id}" data-c="__tasks">${pct(s.tasks_done||0,s.tasks||0)}</span> <small style="color:var(--muted)">${s.tasks_done||0}/${s.tasks||0}</small></td>`
       + `<td class="n">${RT[r.csc_id]?mins(RT[r.csc_id].avg_minutes):"—"}</td></tr>`;
   }
-  h += `</tbody></table>`; $("#tt").innerHTML = rows.length ? h : `<div class="empty">还没有资料</div>`;
+  h += `</tbody></table>`; $("#tt").innerHTML = rows.length ? h : `<div class="empty">${t("no_data")}</div>`;
   $("#tt").onclick = e=>{ const el=e.target.closest(".cl"); if(!el) return; const id=Number(el.dataset.csc), name=USERS[id]||id;
-    if(el.dataset.c==="__tasks"){ openList(name+" · 今日任务", {task_today:true, assignee_id:id}); return; }
+    if(el.dataset.c==="__tasks"){ openList(name+" · "+t("tasks_of"), {task_today:true, assignee_id:id}); return; }
     const c=cols.find(x=>x[0]===el.dataset.c); const f={...c[2]};
     if(f.followed_today_by){ delete f.followed_today_by; f.followed_up_today=true; f.last_by=id; } else f.assignee_id=id;
-    openList(name+" · "+c[1], f); };
+    openList(name+" · "+t(c[1]), f); };
 }
-const mins = m => m==null ? "—" : m<60 ? Math.round(m)+" 分钟" : (m/60).toFixed(1)+" 小时";
+const mins = m => m==null ? "—" : m<60 ? Math.round(m)+t("min") : (m/60).toFixed(1)+t("hr");
 
 // ---------- Tasks (prioritised)
 async function viewTasks(){
   await loadExcl();
   const isMgr = ME.role==="manager";
-  $("#main").innerHTML = `<h2>${isMgr?"今日任务（全部 CSC）":"我的今日任务"}</h2><div class="sub">已经按紧急程度排好：① 客户在等 → ② Hot → ③ Warm 过期 → ④ Warm 到期 → ⑤ Cold 到期。在 Respond.io 回复之后，这里大约 5 分钟内会自动更新。</div>
-  ${isMgr?`<div class="filters" style="max-width:340px"><div><label>CSC</label><select id="tcsc"><option value="">全部</option></select></div></div>`:""}
+  $("#main").innerHTML = `<h2>${isMgr?t("tasks_title_mgr"):t("tab_mytasks")}</h2><div class="sub">${t("tasks_sub")}</div>
+  ${isMgr?`<div class="filters" style="max-width:340px"><div><label>${t("col_csc")}</label><select id="tcsc"><option value="">${t("all")}</option></select></div></div>`:""}
   <div class="grid" id="tcards"></div><div id="tlist"></div><div class="pager" id="tpager"></div>`;
   if(isMgr){ const sel=$("#tcsc"); Object.entries(USERS).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([id,n])=>{ if(!excludedAssignee(id)) sel.insertAdjacentHTML("beforeend",`<option value="${id}">${esc(n)}</option>`); }); sel.onchange=()=>loadTasks(0); }
   loadTasks(0);
 }
 async function loadTasks(page){
   const csc = ME.role==="manager" ? $("#tcsc")?.value : null;
-  let q = sb.from("lead_state").select("*",{count:"exact"}).eq("in_queue",true).lt("priority",9).order("priority").order("next_due_at").range(page*30, page*30+29);
+  let q = sb.from("lead_state").select("*",{count:"exact"}).eq("in_queue",true).not("assignee_id","is",null).lt("priority",9).order("priority").order("next_due_at").range(page*30, page*30+29);
   if(csc) q=q.eq("assignee_id", csc);
-  const cq = async p => { let x=sb.from("lead_state").select("id",{count:"exact",head:true}).eq("in_queue",true).eq("priority",p); if(csc) x=x.eq("assignee_id",csc); return (await x).count||0; };
+  const cq = async p => { let x=sb.from("lead_state").select("id",{count:"exact",head:true}).eq("in_queue",true).not("assignee_id","is",null).eq("priority",p); if(csc) x=x.eq("assignee_id",csc); return (await x).count||0; };
   const [{ data, count }, c1,c2,c3,c4,c5] = await Promise.all([q, cq(1),cq(2),cq(3),cq(4),cq(5)]);
-  const cards=[[1,"客户在等","wait",c1],[2,"Hot 要跟进","hot",c2],[3,"Warm 过期","bad",c3],[4,"Warm 到期","warm",c4],[5,"Cold 到期","cold",c5]];
-  $("#tcards").innerHTML = cards.map(c=>`<div class="card ${c[2]}" data-p="${c[0]}"><div class="lbl">${c[0]}. ${c[1]}</div><div class="num">${c[3].toLocaleString()}</div></div>`).join("");
-  $("#tcards").onclick = e=>{ const el=e.target.closest(".card"); if(!el) return; const f={in_queue:true, priority:Number(el.dataset.p)}; if(csc) f.assignee_id=Number(csc); openList(PR[el.dataset.p], f); };
-  $("#tlist").innerHTML = (data||[]).length ? data.map(taskCard).join("") : `<div class="empty">🎉 没有要跟进的客户</div>`;
-  pager($("#tpager"), page, count, 30, p=>loadTasks(p));
+  const cards=[[1,"k1","wait",c1],[2,"k2","hot",c2],[3,"k3","bad",c3],[4,"k4","warm",c4],[5,"k5","cold",c5]];
+  $("#tcards").innerHTML = cards.map(c=>`<div class="card ${c[2]}" data-p="${c[0]}"><div class="lbl">${c[0]}. ${t(c[1])}</div><div class="num">${c[3].toLocaleString()}</div></div>`).join("");
+  $("#tcards").onclick = e=>{ const el=e.target.closest(".card"); if(!el) return; const f={in_queue:true, owned:true, priority:Number(el.dataset.p)}; if(csc) f.assignee_id=Number(csc); openList(t("p"+el.dataset.p), f); };
+  $("#tlist").innerHTML = (data||[]).length ? data.map(taskCard).join("") : `<div class="empty">${t("none_due")}</div>`;
+  pager($("#tpager"), page, count||0, 30, p=>loadTasks(p));
 }
 function taskCard(r){
+  const S=ST();
   return `<div class="task"><div class="pr pr${r.priority}">${r.priority<9?r.priority:"·"}</div>
-   <div><div class="nm">${esc(r.name||"(没有名字)")} <span class="pill p-${r.temperature}">${T[r.temperature]}</span> <span class="pill p-${r.lead_type}">${T[r.lead_type]}</span> <span class="pill s-${r.followup_status}">${ST[r.followup_status]}</span></div>
-   <div class="why">👉 ${esc(r.reason)}</div>
-   <div class="meta"><span>${esc(r.lifecycle||"—")}</span><span>客户最后回复：${ago(r.last_genuine_reply_at)}</span><span>最后跟进：${ago(r.last_human_followup_at)}</span><span>跟进 ${r.human_followup_count||0} 次</span><span>到期：${fmt(r.next_due_at)}</span>${ME.role==="manager"?`<span>CSC：${esc(r.assignee_name)}</span>`:""}</div></div>
-   <div class="act"><a class="open" href="${r.respond_url}" target="_blank" rel="noopener">打开 Respond.io ↗</a></div></div>`;
+   <div><div class="nm">${esc(r.name||t("no_name"))} <span class="pill p-${r.temperature}">${T[r.temperature]}</span> <span class="pill p-${r.lead_type}">${T[r.lead_type]}</span> <span class="pill s-${r.followup_status}">${S[r.followup_status]}</span></div>
+   <div class="why">👉 ${esc(reasonOf(r))}</div>
+   <div class="meta"><span>${esc(r.lifecycle||"—")}</span><span>${t("m_last_reply")}${ago(r.last_genuine_reply_at)}</span><span>${t("m_last_fu")}${ago(r.last_human_followup_at)}</span><span>${t("m_times",{n:r.human_followup_count||0})}</span><span>${t("m_due")}${fmt(r.next_due_at)}</span>${ME.role==="manager"?`<span>CSC: ${esc(ownerName(r))}</span>`:""}</div></div>
+   <div class="act"><a class="open" href="${r.respond_url}" target="_blank" rel="noopener">${t("open")}</a></div></div>`;
 }
 
 // ---------- Lead list with filters
-const LIST_COLS = "id,name,assignee_id,assignee_name,team,lifecycle,temperature,lead_type,last_genuine_reply_at,last_human_followup_at,human_followup_count,followup_status,reason,next_due_at,priority,respond_url,ads_name,contact_source,source,created_at,customer_waiting,csc_waiting,in_queue";
+const LIST_COLS = "id,name,assignee_id,assignee_name,team,lifecycle,temperature,lead_type,last_genuine_reply_at,last_human_followup_at,human_followup_count,followup_status,next_due_at,priority,respond_url,ads_name,contact_source,source,created_at,customer_waiting,csc_waiting,in_queue";
 async function viewList(opts){
   await loadExcl();
-  if(!opts?.keep) STATE.list = { title:"客户名单", filters:{ in_queue:true }, page:0 };
-  const f = STATE.list.filters, isMgr = ME.role==="manager";
+  if(!opts?.keep) STATE.list = { title:t(ME.role==="manager"?"tab_list":"tab_mylist"), filters:{ in_queue:true }, page:0 };
+  const f = STATE.list.filters, isMgr = ME.role==="manager", S=ST();
   const lcs = ["NO ANSWER","POTENTIAL","WINNER PROJECT","POSTPONED","APPT","SHOW UP","NOT INTERESTED","REJECTED"];
   $("#main").innerHTML = `<h2>${esc(STATE.list.title)}</h2>
   <div class="panel"><div class="filters">
-    <div><label>搜寻客户名字</label><input id="f_q" placeholder="输入名字…"></div>
-    ${isMgr?`<div><label>CSC / Assignee</label><select id="f_as"><option value="">全部</option></select></div>`:""}
-    <div><label>Lead 温度</label><select id="f_t"><option value="">全部</option><option>HOT</option><option>WARM</option><option>COLD</option></select></div>
-    <div><label>New / EX</label><select id="f_ty"><option value="">全部</option><option>NEW</option><option>EX</option></select></div>
-    <div><label>Lifecycle</label><select id="f_lc"><option value="">全部</option>${lcs.map(x=>`<option>${x}</option>`).join("")}</select></div>
-    <div><label>跟进状态</label><select id="f_st"><option value="">全部</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div>
-    <div><label>建档日期 从</label><input type="date" id="f_c1"></div><div><label>建档日期 到</label><input type="date" id="f_c2"></div>
-    <div><label>客户最后回复 从</label><input type="date" id="f_r1"></div><div><label>客户最后回复 到</label><input type="date" id="f_r2"></div>
-    <div><label>最后跟进 从</label><input type="date" id="f_u1"></div><div><label>最后跟进 到</label><input type="date" id="f_u2"></div>
-    <div><label>Ads Name（包含）</label><input id="f_ad"></div>
-    <div><label>Lead Source（包含）</label><input id="f_src"></div>
-    <div><label>包括已排除的客户？</label><select id="f_all"><option value="">不包括（只看跟进名单）</option><option value="1">包括 APPT / SHOW UP 等</option></select></div>
+    <div><label>${t("f_search")}</label><input id="f_q" placeholder="${t("f_search_ph")}"></div>
+    ${isMgr?`<div><label>${t("f_csc")}</label><select id="f_as"><option value="">${t("all")}</option><option value="none">${t("f_noowner")}</option></select></div>`:""}
+    <div><label>${t("f_temp")}</label><select id="f_t"><option value="">${t("all")}</option><option>HOT</option><option>WARM</option><option>COLD</option></select></div>
+    <div><label>${t("f_type")}</label><select id="f_ty"><option value="">${t("all")}</option><option>NEW</option><option>EX</option></select></div>
+    <div><label>Lifecycle</label><select id="f_lc"><option value="">${t("all")}</option>${lcs.map(x=>`<option>${x}</option>`).join("")}</select></div>
+    <div><label>${t("f_status")}</label><select id="f_st"><option value="">${t("all")}</option>${Object.entries(S).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div>
+    <div><label>${t("f_c1")}</label><input type="date" id="f_c1"></div><div><label>${t("f_c2")}</label><input type="date" id="f_c2"></div>
+    <div><label>${t("f_r1")}</label><input type="date" id="f_r1"></div><div><label>${t("f_r2")}</label><input type="date" id="f_r2"></div>
+    <div><label>${t("f_u1")}</label><input type="date" id="f_u1"></div><div><label>${t("f_u2")}</label><input type="date" id="f_u2"></div>
+    <div><label>${t("f_ad")}</label><input id="f_ad"></div>
+    <div><label>${t("f_src")}</label><input id="f_src"></div>
+    <div><label>${t("f_incl")}</label><select id="f_all"><option value="">${t("f_incl_no")}</option><option value="1">${t("f_incl_yes")}</option></select></div>
   </div>
-  <div style="display:flex;gap:8px"><button class="btn pri" id="fgo">套用</button><button class="btn" id="freset">清除</button></div></div>
+  <div style="display:flex;gap:8px"><button class="btn pri" id="fgo">${t("apply")}</button><button class="btn" id="freset">${t("clear")}</button></div></div>
   <div class="chips" id="chips"></div><div class="panel tw" id="ltab"></div>`;
   if(isMgr){ const sel=$("#f_as"); Object.entries(USERS).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([id,n])=>sel.insertAdjacentHTML("beforeend",`<option value="${id}">${esc(n)}</option>`)); }
-  // fill controls from filters
   const set=(id,v)=>{ const el=$("#"+id); if(el&&v!=null) el.value=v; };
-  set("f_q",f.q); set("f_as",f.assignee_id); set("f_t",f.temperature); set("f_ty",f.lead_type); set("f_lc",f.lifecycle);
-  set("f_st", Array.isArray(f.status)&&f.status.length===1?f.status[0]:""); set("f_c1",f.c1); set("f_c2",f.c2); set("f_r1",f.r1); set("f_r2",f.r2); set("f_u1",f.u1); set("f_u2",f.u2); set("f_ad",f.ad); set("f_src",f.src); set("f_all", f.in_queue===false||f.all?"1":"");
-  $("#fgo").onclick = ()=>{ const g=id=>$("#"+id)?.value||undefined; const nf = { ...STATE.list.filters, q:g("f_q"), assignee_id:g("f_as")?Number(g("f_as")):(isMgr?undefined:STATE.list.filters.assignee_id), temperature:g("f_t"), lead_type:g("f_ty"), lifecycle:g("f_lc"), c1:g("f_c1"),c2:g("f_c2"),r1:g("f_r1"),r2:g("f_r2"),u1:g("f_u1"),u2:g("f_u2"), ad:g("f_ad"), src:g("f_src") };
-    nf.status = g("f_st") ? [g("f_st")] : (STATE.list._statusTouched ? undefined : STATE.list.filters.status);
+  set("f_q",f.q); set("f_as", f.unowned ? "none" : f.assignee_id); set("f_t",f.temperature); set("f_ty",f.lead_type); set("f_lc",f.lifecycle);
+  set("f_st", Array.isArray(f.status)&&f.status.length===1?f.status[0]:""); set("f_c1",f.c1); set("f_c2",f.c2); set("f_r1",f.r1); set("f_r2",f.r2); set("f_u1",f.u1); set("f_u2",f.u2); set("f_ad",f.ad); set("f_src",f.src); set("f_all", f.all?"1":"");
+  let statusTouched=false; $("#f_st").onchange = ()=>{ statusTouched=true; };
+  $("#fgo").onclick = ()=>{ const g=id=>$("#"+id)?.value||undefined; const as=g("f_as");
+    const nf = { ...STATE.list.filters, q:g("f_q"), temperature:g("f_t"), lead_type:g("f_ty"), lifecycle:g("f_lc"), c1:g("f_c1"),c2:g("f_c2"),r1:g("f_r1"),r2:g("f_r2"),u1:g("f_u1"),u2:g("f_u2"), ad:g("f_ad"), src:g("f_src") };
+    if(isMgr){ delete nf.assignee_id; delete nf.unowned; if(as==="none") nf.unowned=true; else if(as) nf.assignee_id=Number(as); }
+    nf.status = g("f_st") ? [g("f_st")] : (statusTouched ? undefined : STATE.list.filters.status);
     if(g("f_all")){ delete nf.in_queue; nf.all=true; } else { nf.in_queue=true; delete nf.all; }
     STATE.list.filters=nf; STATE.list.page=0; refreshList(); };
-  $("#f_st").onchange = ()=>{ STATE.list._statusTouched=true; };
-  $("#freset").onclick = ()=>{ STATE.list={title:"客户名单",filters:{in_queue:true},page:0}; viewList({keep:true}); };
+  $("#freset").onclick = ()=>{ STATE.list={title:t(isMgr?"tab_list":"tab_mylist"),filters:{in_queue:true},page:0}; viewList({keep:true}); };
   refreshList();
 }
 function chipsFor(f){
-  const c=[]; if(f.assignee_id) c.push("CSC: "+(USERS[f.assignee_id]||f.assignee_id)); if(f.temperature) c.push(T[f.temperature]); if(f.lead_type) c.push(T[f.lead_type]);
-  if(f.status) c.push("状态: "+f.status.map(s=>ST[s]).join(" / ")); if(f.customer_waiting) c.push("客户在等"); if(f.priority) c.push(PR[f.priority]);
-  if(f.task_today) c.push("今天的任务清单"); if(f.followed_up_today) c.push("今天已跟进"); if(f.lifecycle) c.push(f.lifecycle); if(f.q) c.push("搜寻: "+f.q);
-  if(f.all) c.push("包括已排除"); if(f.neglected) c.push("超过 14 天没跟进的 Hot/Warm"); return c;
+  const S=ST(), c=[]; if(f.assignee_id) c.push("CSC: "+(USERS[f.assignee_id]||f.assignee_id)); if(f.unowned) c.push(t("f_noowner")); if(f.temperature) c.push(T[f.temperature]); if(f.lead_type) c.push(T[f.lead_type]);
+  if(f.status) c.push(t("ch_status")+f.status.map(s=>S[s]).join(" / ")); if(f.customer_waiting) c.push(t("ch_waiting")); if(f.priority) c.push(t("p"+f.priority));
+  if(f.task_today) c.push(t("ch_tasks")); if(f.followed_up_today) c.push(t("ch_futoday")); if(f.lifecycle) c.push(f.lifecycle); if(f.q) c.push(t("ch_search")+f.q);
+  if(f.all) c.push(t("ch_all")); if(f.neglected) c.push(t("ch_neglect")); return c;
 }
 async function refreshList(){
   const f=STATE.list.filters; $("#chips").innerHTML = chipsFor(f).map(x=>`<span class="chip">${esc(x)}</span>`).join("");
@@ -312,6 +387,8 @@ async function refreshList(){
 function applyFilters(q,f){
   if(f.in_queue) q=q.eq("in_queue",true);
   if(f.assignee_id) q=q.eq("assignee_id",f.assignee_id);
+  if(f.unowned) q=q.is("assignee_id",null);
+  if(f.owned) q=q.not("assignee_id","is",null);
   if(f.temperature) q=q.eq("temperature",f.temperature);
   if(f.lead_type) q=q.eq("lead_type",f.lead_type);
   if(f.status?.length) q=q.in("followup_status",f.status);
@@ -323,7 +400,7 @@ function applyFilters(q,f){
   if(f.neglected){ const x=new Date(Date.now()-14*864e5).toISOString(); q=q.neq("temperature","COLD").or(`last_human_followup_at.lt.${x},and(last_human_followup_at.is.null,created_at.lt.${x})`); }
   if(f.q) q=q.ilike("name","%"+f.q+"%");
   if(f.ad) q=q.ilike("ads_name","%"+f.ad+"%");
-  if(f.src) q=q.or(`contact_source.ilike.%${f.src.replace(/[,()]/g," ")}%,source.ilike.%${f.src.replace(/[,()]/g," ")}%`);
+  if(f.src){ const v=f.src.replace(/[,()]/g," "); q=q.or(`contact_source.ilike.%${v}%,source.ilike.%${v}%`); }
   const d=(x,end)=>new Date(x+(end?"T23:59:59+08:00":"T00:00:00+08:00")).toISOString();
   if(f.c1) q=q.gte("created_at",d(f.c1)); if(f.c2) q=q.lte("created_at",d(f.c2,1));
   if(f.r1) q=q.gte("last_genuine_reply_at",d(f.r1)); if(f.r2) q=q.lte("last_genuine_reply_at",d(f.r2,1));
@@ -339,87 +416,109 @@ async function renderLeadTable(el, f, page, size, compact, onPage){
     const r = await tq; count=r.count||0; const ids=(r.data||[]).map(x=>x.contact_id);
     const { data: ls } = ids.length ? await sb.from("lead_state").select(LIST_COLS).in("id",ids) : { data:[] };
     const byId={}; (ls||[]).forEach(x=>byId[x.id]=x);
-    rows=(r.data||[]).map(t=>({...(byId[t.contact_id]||{id:t.contact_id,name:"(已不在你名下)"}), _done:t.done_at, _taskCsc:t.csc_id}));
+    rows=(r.data||[]).map(x=>({...(byId[x.contact_id]||{id:x.contact_id,name:t("not_yours")}), _done:x.done_at}));
   } else {
-    let q = applyFilters(sb.from("lead_state").select(LIST_COLS,{count:"exact"}), f).order("priority").order("next_due_at").range(page*size,page*size+size-1);
-    const r = await q; rows=r.data||[]; count=r.count||0;
+    const r = await applyFilters(sb.from("lead_state").select(LIST_COLS,{count:"exact"}), f).order("priority").order("next_due_at").range(page*size,page*size+size-1);
+    rows=r.data||[]; count=r.count||0;
   }
   el.classList.remove("loading");
-  if(!rows.length){ el.innerHTML=`<div class="empty">没有符合的客户</div>`; return; }
-  const isMgr = ME.role==="manager";
-  el.innerHTML = `<table><thead><tr><th>客户</th><th>温度</th><th>New/EX</th><th>Lifecycle</th>${isMgr?"<th>CSC</th>":""}<th>客户最后回复</th><th>最后 CSC 跟进</th><th>跟进次数</th><th>状态</th>${f.task_today?"<th>任务完成</th>":"<th>原因</th>"}<th></th></tr></thead><tbody>`
-   + rows.map(r=>`<tr><td><b>${esc(r.name||"—")}</b></td><td>${r.temperature?`<span class="pill p-${r.temperature}">${T[r.temperature]}</span>`:""}</td><td>${r.lead_type?`<span class="pill p-${r.lead_type}">${T[r.lead_type]}</span>`:""}</td><td>${esc(r.lifecycle||"—")}</td>${isMgr?`<td>${esc(r.assignee_name||"")}</td>`:""}
+  if(!rows.length){ el.innerHTML=`<div class="empty">${t("empty_list")}</div>`; return; }
+  const isMgr = ME.role==="manager", S=ST();
+  el.innerHTML = `<table><thead><tr><th>${t("th_cust")}</th><th>${t("th_temp")}</th><th>${t("th_type")}</th><th>${t("th_lc")}</th>${isMgr?`<th>${t("th_csc")}</th>`:""}<th>${t("th_lastr")}</th><th>${t("th_lastf")}</th><th>${t("th_cnt")}</th><th>${t("th_status")}</th>${f.task_today?`<th>${t("th_done")}</th>`:`<th>${t("th_reason")}</th>`}<th></th></tr></thead><tbody>`
+   + rows.map(r=>`<tr><td><b>${esc(r.name||"—")}</b></td><td>${r.temperature?`<span class="pill p-${r.temperature}">${T[r.temperature]}</span>`:""}</td><td>${r.lead_type?`<span class="pill p-${r.lead_type}">${T[r.lead_type]}</span>`:""}</td><td>${esc(r.lifecycle||"—")}</td>${isMgr?`<td>${esc(r.temperature?ownerName(r):"")}</td>`:""}
      <td title="${fmt(r.last_genuine_reply_at)}">${ago(r.last_genuine_reply_at)}</td><td title="${fmt(r.last_human_followup_at)}">${ago(r.last_human_followup_at)}</td><td class="n">${r.human_followup_count??""}</td>
-     <td>${r.followup_status?`<span class="pill s-${r.followup_status}">${ST[r.followup_status]}</span>`:""}</td>
-     <td>${f.task_today?(r._done?`✅ ${fmt(r._done)}`:"❌ 还没"):esc(r.reason||"")}</td>
-     <td>${r.respond_url?`<a class="open" href="${r.respond_url}" target="_blank" rel="noopener">打开 ↗</a>`:""}</td></tr>`).join("") + `</tbody></table>`;
-  if(compact){ if(count>size) el.insertAdjacentHTML("beforeend",`<div class="pager"><button class="btn sm" id="seeAll">看全部 ${count} 个 →</button></div>`); const b=$("#seeAll",el); if(b) b.onclick=()=>openList("需要马上处理",f); }
+     <td>${r.followup_status?`<span class="pill s-${r.followup_status}">${S[r.followup_status]}</span>`:""}</td>
+     <td>${f.task_today?(r._done?`✅ ${fmt(r._done)}`:t("done_no")):(r.temperature?esc(reasonOf(r)):"")}</td>
+     <td>${r.respond_url?`<a class="open" href="${r.respond_url}" target="_blank" rel="noopener">${t("open_s")}</a>`:""}</td></tr>`).join("") + `</tbody></table>`;
+  if(compact){ if(count>size){ el.insertAdjacentHTML("beforeend",`<div class="pager"><button class="btn sm" id="seeAll">${t("see_all",{n:count})}</button></div>`); $("#seeAll",el).onclick=()=>openList(t("urgent"),f); } }
   else { const p=document.createElement("div"); p.className="pager"; el.appendChild(p); pager(p,page,count,size,onPage); }
 }
 function pager(el,page,count,size,cb){
   const last=Math.max(0,Math.ceil(count/size)-1);
-  el.innerHTML = `共 ${count.toLocaleString()} 个 · 第 ${page+1}/${last+1} 页 <button class="btn sm" ${page<=0?"disabled":""} data-p="${page-1}">‹ 上一页</button><button class="btn sm" ${page>=last?"disabled":""} data-p="${page+1}">下一页 ›</button>`;
+  el.innerHTML = `${t("total",{n:count.toLocaleString(),p:page+1,t:last+1})} <button class="btn sm" ${page<=0?"disabled":""} data-p="${page-1}">${t("prev")}</button><button class="btn sm" ${page>=last?"disabled":""} data-p="${page+1}">${t("next")}</button>`;
   el.onclick=e=>{ const b=e.target.closest("button[data-p]"); if(b&&!b.disabled) cb(Number(b.dataset.p)); };
 }
 
 // ---------- Trends (manager)
 async function viewTrend(){
-  $("#main").innerHTML = `<h2>趋势（最近 30 天）</h2><div class="sub">每天晚上 12 点会把当天的数字"冻结"保存。今天的数字会一直更新到午夜。</div>
-   <div class="panel tw" id="tr1">载入中…</div><div class="panel"><h3>Lead 温度变化</h3><div class="tw" id="tr2"></div></div><div class="panel"><h3>被忽略的 Leads（Hot/Warm 超过 14 天没有 CSC 跟进）</h3><div class="tw" id="tr3"></div></div>`;
+  $("#main").innerHTML = `<h2>${t("trend_title")}</h2><div class="sub">${t("trend_sub")}</div>
+   <div class="panel tw" id="tr1">${t("loading")}</div><div class="panel"><h3>${t("tr_temp")}</h3><div class="tw" id="tr2"></div></div><div class="panel"><h3>${t("tr_neglect")}</h3><div class="tw" id="tr3"></div></div>`;
   const since = new Date(Date.now()-30*864e5+8*36e5).toISOString().slice(0,10);
   const { data } = await sb.from("daily_csc_stats").select("day,csc_id,stats").gte("day",since).order("day",{ascending:false});
   await loadExcl();
   const byDay={}; (data||[]).filter(r=>!excludedAssignee(r.csc_id)).forEach(r=>{ const d=byDay[r.day]||(byDay[r.day]={t:0,d:0,o:0,w:0,n:0,f:0}); d.t+=r.stats.tasks||0; d.d+=r.stats.tasks_done||0; d.o+=r.stats.overdue||0; d.w+=r.stats.waiting||0; d.n+=r.stats.neglected_14d||0; d.f+=r.stats.followed_up_today||0; });
   const days=Object.keys(byDay).sort().reverse();
-  $("#tr1").innerHTML = days.length ? `<table><thead><tr><th>日期</th><th>任务</th><th>完成</th><th>完成率</th><th></th><th>已跟进客户</th><th>Overdue</th><th>客户在等</th><th>被忽略</th></tr></thead><tbody>${days.map(d=>{const x=byDay[d]; const p=x.t?x.d/x.t:0; return `<tr><td>${d}</td><td class="n">${x.t}</td><td class="n">${x.d}</td><td class="n">${pct(x.d,x.t)}</td><td><div class="bar"><i style="width:${Math.round(p*100)}%"></i></div></td><td class="n">${x.f}</td><td class="n">${x.o}</td><td class="n">${x.w}</td><td class="n">${x.n}</td></tr>`;}).join("")}</tbody></table>` : `<div class="empty">还没有历史资料（从今天开始记录）</div>`;
+  $("#tr1").innerHTML = days.length ? `<table><thead><tr><th>${t("td_date")}</th><th>${t("td_tasks")}</th><th>${t("td_done")}</th><th>${t("td_rate")}</th><th></th><th>${t("td_fu")}</th><th>${t("td_over")}</th><th>${t("td_wait")}</th><th>${t("td_neg")}</th></tr></thead><tbody>${days.map(d=>{const x=byDay[d]; const p=x.t?x.d/x.t:0; return `<tr><td>${d}</td><td class="n">${x.t}</td><td class="n">${x.d}</td><td class="n">${pct(x.d,x.t)}</td><td><div class="bar"><i style="width:${Math.round(p*100)}%"></i></div></td><td class="n">${x.f}</td><td class="n">${x.o}</td><td class="n">${x.w}</td><td class="n">${x.n}</td></tr>`;}).join("")}</tbody></table>` : `<div class="empty">${t("tr_empty")}</div>`;
   const { data: ev } = await sb.from("lead_events").select("event,old_value,new_value,at").in("event",["TEMPERATURE","LIFECYCLE"]).gte("at", new Date(Date.now()-30*864e5).toISOString()).limit(20000);
   const agg={}; (ev||[]).forEach(e=>{ const d=new Date(new Date(e.at).getTime()+8*36e5).toISOString().slice(0,10); const a=agg[d]||(agg[d]={cw:0,wh:0,ch:0,cool:0,appt:0}); if(e.event==="TEMPERATURE"){ if(e.old_value==="COLD"&&e.new_value==="WARM")a.cw++; if(e.old_value==="WARM"&&e.new_value==="HOT")a.wh++; if(e.old_value==="COLD"&&e.new_value==="HOT")a.ch++; if(e.old_value==="HOT"&&e.new_value!=="HOT")a.cool++; } else if(/APPT|APPOINTMENT/i.test(e.new_value||"")) a.appt++; });
   const ed=Object.keys(agg).sort().reverse();
-  $("#tr2").innerHTML = ed.length ? `<table><thead><tr><th>日期</th><th>Cold → Hot</th><th>Cold → Warm</th><th>Warm → Hot（含 EX 重新活跃）</th><th>Hot 变冷</th><th>变成 APPT</th></tr></thead><tbody>${ed.map(d=>{const a=agg[d];return `<tr><td>${d}</td><td class="n">${a.ch}</td><td class="n">${a.cw}</td><td class="n">${a.wh}</td><td class="n">${a.cool}</td><td class="n">${a.appt}</td></tr>`;}).join("")}</tbody></table>` : `<div class="empty">从今天开始记录变化</div>`;
-  await renderLeadTable($("#tr3"), { in_queue:true, status:undefined, neglected:true }, 0, 10, true);
+  $("#tr2").innerHTML = ed.length ? `<table><thead><tr><th>${t("td_date")}</th><th>${t("te_ch")}</th><th>${t("te_cw")}</th><th>${t("te_wh")}</th><th>${t("te_cool")}</th><th>${t("te_appt")}</th></tr></thead><tbody>${ed.map(d=>{const a=agg[d];return `<tr><td>${d}</td><td class="n">${a.ch}</td><td class="n">${a.cw}</td><td class="n">${a.wh}</td><td class="n">${a.cool}</td><td class="n">${a.appt}</td></tr>`;}).join("")}</tbody></table>` : `<div class="empty">${t("tr_empty2")}</div>`;
+  await renderLeadTable($("#tr3"), { in_queue:true, neglected:true }, 0, 10, true);
 }
 
 // ---------- Settings (manager)
 const SET_UI = [
-  ["new_lead_days","New Lead 定义：建档几天内算 New","天"],
-  ["hot_window_bdays","Hot：客户几个工作天内有真的回复","工作天"],
-  ["sla_customer_waiting_bhours","客户在等：几个工作小时内要回","工作小时"],
-  ["followup_every_bdays","跟进频率（Hot / Warm / Cold）","JSON，例如 {\"HOT\":1,\"WARM\":3,\"COLD\":7}"],
-  ["business_hours","营业时间","JSON（days: 1=星期一 … 7=星期天）"],
-  ["excluded_lifecycles","不放进跟进名单的 Lifecycle","JSON 列表"],
-  ["excluded_assignee_ids","不算的账号（分行 / 招聘）","Respond.io user ID 列表"],
-  ["prefill_window_minutes","广告自动第一句：建档后几分钟内的第一句不算真回复","分钟"],
-  ["cold_queue_max_age_days","Cold Lead 只放最近几天建档的（null = 全部）","天 或 null"],
-  ["followup_gap_hours","同一次跟进：几小时内连发多条只算 1 次","小时"],
-  ["winy_clears_waiting","Winy 回复后，算不算客户已经被回复","true / false"],
-  ["echo_counts_for_assignee","手机 WhatsApp 发的信息算负责 CSC 的跟进","true / false"],
+  ["new_lead_days","New Lead：建档几天内算 New","New Lead: created within N days","天","days"],
+  ["hot_window_bdays","Hot：客户几个工作天内有真的回复","Hot: genuine reply within N business days","工作天","business days"],
+  ["sla_customer_waiting_bhours","客户在等：几个工作小时内要回","Customer waiting: reply within N business hours","工作小时","business hours"],
+  ["followup_every_bdays","跟进频率（Hot / Warm / Cold）","Follow-up interval (Hot / Warm / Cold)","JSON，例如 {\"HOT\":1,\"WARM\":3,\"COLD\":7}","JSON, e.g. {\"HOT\":1,\"WARM\":3,\"COLD\":7}"],
+  ["business_hours","营业时间","Business hours","JSON（days: 1=星期一 … 7=星期天）","JSON (days: 1=Mon … 7=Sun)"],
+  ["excluded_lifecycles","不放进跟进名单的 Lifecycle","Lifecycles excluded from the queue","JSON 列表","JSON list"],
+  ["excluded_assignee_ids","不算的账号（分行 / 招聘 / HR）","Accounts not counted (branches / recruiter / HR)","Respond.io user ID 列表","Respond.io user IDs"],
+  ["unowned_assignee_ids","算\"没人负责\"的账号（离职 staff / Winy）","Accounts treated as \"no owner\" (ex-staff / Winy)","Respond.io user ID 列表","Respond.io user IDs"],
+  ["user_aliases","AI 分身 → 对应的 CSC","AI-agent twin → its CSC","JSON {AI id: CSC id}","JSON {AI id: CSC id}"],
+  ["prefill_window_minutes","广告自动第一句：建档后几分钟内的第一句不算真回复","Ad pre-filled first message window","分钟","minutes"],
+  ["reaction_counts_as_reply","客户按表情（👍）算不算回复","Does an emoji reaction count as a reply","true / false","true / false"],
+  ["cold_queue_max_age_days","Cold Lead 只放最近几天建档的（null = 全部）","Only Cold leads created within N days (null = all)","天 或 null","days or null"],
+  ["followup_gap_hours","同一次跟进：几小时内连发多条只算 1 次","One follow-up = messages within N hours","小时","hours"],
+  ["winy_clears_waiting","Winy 回复后，算不算客户已经被回复","Does a Winy reply clear \"customer waiting\"","true / false","true / false"],
+  ["echo_counts_for_assignee","手机 WhatsApp 发的信息算负责 CSC 的跟进","Phone WhatsApp messages count for the assigned CSC","true / false","true / false"],
 ];
 async function viewSettings(){
   const { data } = await sb.from("settings").select("key,value"); const V={}; (data||[]).forEach(r=>V[r.key]=r.value);
-  $("#main").innerHTML = `<h2>设定</h2><div class="sub">改了之后，下一次同步（最多 5 分钟）就会用新规则重新计算。</div><div class="panel" id="sets">${SET_UI.map(([k,l,u])=>`<div class="setrow"><div>${l}<small>${u}</small></div><input data-k="${k}" value='${esc(JSON.stringify(V[k]))}'></div>`).join("")}<div style="margin-top:14px;display:flex;gap:10px;align-items:center"><button class="btn pri" id="saveSet">储存</button><span id="setMsg" class="sub" style="margin:0"></span></div></div>`;
-  $("#saveSet").onclick = async ()=>{ const msg=$("#setMsg"); msg.textContent="储存中…";
-    for(const inp of document.querySelectorAll("#sets input")){ let v; try{ v=JSON.parse(inp.value); }catch{ msg.textContent="❌ 格式不对："+inp.dataset.k; return; }
+  const zh = LANG==="zh";
+  $("#main").innerHTML = `<h2>${t("set_title")}</h2><div class="sub">${t("set_sub")}</div><div class="panel" id="sets">${SET_UI.map(([k,lz,le,uz,ue])=>`<div class="setrow"><div>${esc(zh?lz:le)}<small>${esc(zh?uz:ue)}</small></div><input data-k="${k}" value='${esc(JSON.stringify(V[k]))}'></div>`).join("")}<div style="margin-top:14px;display:flex;gap:10px;align-items:center"><button class="btn pri" id="saveSet">${t("save")}</button><span id="setMsg" class="sub" style="margin:0"></span></div></div>`;
+  $("#saveSet").onclick = async ()=>{ const msg=$("#setMsg"); msg.textContent=t("saving");
+    for(const inp of document.querySelectorAll("#sets input")){ let v; try{ v=JSON.parse(inp.value); }catch{ msg.textContent=t("bad_fmt")+inp.dataset.k; return; }
       if(JSON.stringify(v)!==JSON.stringify(V[inp.dataset.k])){ const { error } = await sb.from("settings").update({ value:v, updated_at:new Date().toISOString() }).eq("key",inp.dataset.k); if(error){ msg.textContent="❌ "+error.message; return; } } }
-    EXCL=null; msg.textContent="✅ 已储存，最多 5 分钟后生效"; };
+    EXCL=null; msg.textContent=t("saved"); };
 }
 
 // ---------- Help / definitions
+const HELP = {
+ zh:[
+  ["真正的客户回复","客户自己发的信息（打字、语音、图片、贴图、按 template 按钮）。<b>不算</b>：客户点广告后自动带出来的第一句话、只按表情（👍）、系统信息、自动信息。"],
+  ["CSC 跟进","只算 CSC 本人发的信息：在 Respond.io 打字、手动发 template，或者用公司手机 WhatsApp 发（算负责的 CSC）。<b>不算</b>：Winy 和各 CSC 的 AI 分身、Broadcast、Workflow 自动信息。"],
+  ["AI 分身","每个 CSC 在 Respond.io 有一个 AI 分身（例如 Zhitiann、Irenee）。挂在 AI 分身名下的客户算是那位 CSC 的客户，但 AI 发的信息不算跟进。离职 staff 的 AI 分身和 Winy 名下的客户算\"没人负责\"。"],
+  ["跟进次数","一次\"跟进\" = CSC 连续发的一组信息。客户回复之后再发，或者隔了 4 个小时以上再发，才算新的一次。"],
+  ["🔥 Hot / 🟠 Warm / 🔵 Cold","Hot：最近 3 个工作天内客户有真的回复。Warm：以前有真的回复，但超过 3 个工作天没再回。Cold：从来没有真的回复过。客户一回复就会自动升级。"],
+  ["New / EX","New：建档 30 天以内。EX：建档超过 30 天。"],
+  ["客户在等（Customer Waiting）","客户最后一条真的回复，比 CSC 最后一次跟进还晚。要在 2 个工作小时内回，不然变 Overdue。"],
+  ["跟进状态","今天要跟进：到期日是今天。Overdue：到期日已经过了（或客户等超过 2 个工作小时）。今天已跟进：今天 CSC 已经发过信息。还没到期：还不用跟进。到期日 = 上一次跟进 + Hot 1 / Warm 3 / Cold 7 个工作天（星期一到六，11AM–7PM）。"],
+  ["今日完成率（不会乱跳的算法）","每天第一次有客户\"要跟进 / 客户在等 / Overdue\"时，就把这个客户放进当天的<b>任务清单</b>，并记下当时负责的 CSC。清单只会增加，不会减少。<br>完成率 = 清单里已经有 CSC 跟进的客户 ÷ 清单总数。<br>• 同一个客户一天只算一次（不会重复）。<br>• 中途换 CSC，任务还是算在原本那位 CSC 身上。"],
+  ["今天已跟进","今天这位 CSC 亲自发过信息的不同客户数量。"],
+  ["平均回复时间","过去 7 天，客户开始发信息到 CSC 第一次回复的平均时间（日历时间）。"],
+  ["被忽略的 Leads","Hot 或 Warm，但超过 14 天没有任何 CSC 跟进。"],
+  ["同步","每 5 分钟自动从 Respond.io 拿一次新资料（你的配套没有 Webhook，所以不是即时）。右上角显示最后同步时间：绿 = 正常，橙 = 超过 15 分钟，红 = 超过 1 小时。"],
+  ["资料限制","系统不保存聊天内容，只保存\"谁、什么时候、发了什么类型\"。旧客户以前换过几次 CSC 的记录拿不到，从开始同步那天起才有完整记录。已经存在的客户再点广告进来时，自动带出来的那句话可能会被当成真的回复。"]],
+ en:[
+  ["Genuine customer reply","A message the customer sent themselves (text, voice, image, sticker, template button). <b>Not counted</b>: the pre-filled first message from an ad click, emoji reactions (👍), system and automated messages."],
+  ["CSC follow-up","Only messages sent by the CSC personally: typed in Respond.io, a template sent manually, or sent from the company phone's WhatsApp app (credited to the assigned CSC). <b>Not counted</b>: Winy and the CSCs' AI-agent twins, broadcasts, workflow messages."],
+  ["AI-agent twins","Each CSC has an AI-agent twin in Respond.io (e.g. Zhitiann, Irenee). Leads assigned to a twin belong to that CSC, but AI messages never count as follow-ups. Leads under ex-staff twins or Winy are \"No owner\"."],
+  ["Follow-up count","One follow-up = a run of CSC messages. A new one starts after the customer replies, or after a gap of 4+ hours."],
+  ["🔥 Hot / 🟠 Warm / 🔵 Cold","Hot: genuine customer reply within the last 3 business days. Warm: replied before, but not in the last 3 business days. Cold: never genuinely replied. A new reply upgrades the lead automatically."],
+  ["New / EX","New: created within 30 days. EX: created more than 30 days ago."],
+  ["Customer Waiting","The customer's last genuine message is newer than the CSC's last follow-up. Must be answered within 2 business hours, otherwise Overdue."],
+  ["Follow-up status","Follow Up Required: due today. Overdue: due date passed (or customer waited 2+ business hours). Followed Up: the CSC messaged today. Not Due Yet: nothing needed yet. Due date = last follow-up + Hot 1 / Warm 3 / Cold 7 business days (Mon–Sat, 11AM–7PM)."],
+  ["Today's completion rate (stable)","The first time each day a lead becomes Follow Up Required / Customer Waiting / Overdue, it is added to that day's <b>task list</b> with the CSC who owned it then. The list only grows.<br>Rate = tasks followed up by a CSC ÷ total tasks.<br>• A customer counts once per day (no duplicates).<br>• If reassigned mid-day, the task stays with the original CSC."],
+  ["Followed Up Today","Number of distinct customers this CSC personally messaged today."],
+  ["Average response time","Last 7 days: average time from a customer starting to message to the CSC's first reply (calendar time)."],
+  ["Neglected leads","Hot or Warm leads with no CSC follow-up for 14+ days."],
+  ["Sync","New data is pulled from Respond.io every 5 minutes (your plan has no webhooks, so it is not instant). Top-right shows the last sync: green = OK, orange = over 15 min, red = over 1 hour."],
+  ["Data limitations","No chat content is stored — only who / when / message type. Assignment history before the sync started is not available. When an existing contact clicks an ad again, the pre-filled text may be counted as a genuine reply."]]
+};
 function viewHelp(){
-  $("#main").innerHTML = `<h2>每个数字是怎么算的</h2><div class="panel def"><dl>
-  <dt>真正的客户回复</dt><dd>客户自己发的信息（打字、语音、图片、贴图、按 template 按钮）。<b>不算</b>：客户点广告后自动带出来的第一句话、系统信息、自动信息。</dd>
-  <dt>CSC 跟进</dt><dd>只算 CSC 本人发的信息：在 Respond.io 打字、手动发 template，或者用公司手机 WhatsApp 发（算负责的 CSC）。<b>不算</b>：Winy（AI）、Broadcast、Workflow 自动信息。</dd>
-  <dt>跟进次数</dt><dd>一次"跟进" = CSC 连续发的一组信息。客户回复之后再发，或者隔了 4 个小时以上再发，才算新的一次。</dd>
-  <dt>🔥 Hot / 🟠 Warm / 🔵 Cold</dt><dd>Hot：最近 3 个工作天内客户有真的回复。Warm：以前有真的回复，但超过 3 个工作天没再回。Cold：从来没有真的回复过。客户一回复就会自动升级。</dd>
-  <dt>New / EX</dt><dd>New：建档 30 天以内。EX：建档超过 30 天。</dd>
-  <dt>客户在等（Customer Waiting）</dt><dd>客户最后一条真的回复，比 CSC 最后一次跟进还晚。要在 2 个工作小时内回，不然变 Overdue。</dd>
-  <dt>跟进状态</dt><dd>今天要跟进：到期日是今天。Overdue：到期日已经过了（或客户等超过 2 个工作小时）。今天已跟进：今天 CSC 已经发过信息。还没到期：还不用跟进。到期日 = 上一次跟进 + Hot 1 / Warm 3 / Cold 7 个工作天（星期一到六，11AM–7PM）。</dd>
-  <dt>今日完成率（不会乱跳的算法）</dt><dd>每天第一次有客户"要跟进 / 客户在等 / Overdue"时，就把这个客户放进当天的<b>任务清单</b>，并记下当时负责的 CSC。清单只会增加，不会减少。<br>完成率 = 清单里已经有 CSC 跟进的客户 ÷ 清单总数。<br>• 同一个客户一天只算一次（不会重复）。<br>• 中途换 CSC，任务还是算在原本那位 CSC 身上（不会被冤枉，也不会白拿）。</dd>
-  <dt>今天已跟进</dt><dd>今天这位 CSC 亲自发过信息的不同客户数量。</dd>
-  <dt>平均回复时间</dt><dd>过去 7 天，客户开始发信息到 CSC 第一次回复的平均时间（日历时间）。</dd>
-  <dt>被忽略的 Leads</dt><dd>Hot 或 Warm，但超过 14 天没有任何 CSC 跟进。</dd>
-  <dt>同步</dt><dd>每 5 分钟自动从 Respond.io 拿一次新资料（你的配套没有 Webhook，所以不是即时）。右上角会显示最后同步时间：绿 = 正常，橙 = 超过 15 分钟，红 = 超过 1 小时。</dd>
-  <dt>资料限制</dt><dd>系统不保存聊天内容，只保存"谁、什么时候、发了什么类型"。旧客户以前换过几次 CSC 的记录拿不到，从开始同步那天起才有完整记录。已经存在的客户再点广告进来时，自动带出来的那句话可能会被当成真的回复。</dd>
-  </dl></div>`;
+  $("#main").innerHTML = `<h2>${t("help_title")}</h2><div class="panel def"><dl>${HELP[LANG].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl></div>`;
 }
 
 sb.auth.onAuthStateChange((ev)=>{ if(ev==="SIGNED_OUT") show("login"); });
