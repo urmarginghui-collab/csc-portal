@@ -73,8 +73,42 @@ async function ingest(contacts: any[], messages: any[], users: any[] = []) {
   return data;
 }
 
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Allow-Methods": "POST, GET, OPTIONS" };
+
+// re-read a few contacts' current details (lifecycle / assignee can change without any new message)
+async function recheck(ids: number[], withMessages: boolean) {
+  const contacts: any[] = []; const msgs: any[] = [];
+  for (const id of ids) {
+    try {
+      const c = await rio("/contact/id:" + id);
+      if (c && c.id) contacts.push(c);
+      if (withMessages) msgs.push(...(await contactMessages(id, Date.now() - 3 * 86400_000, 1)));
+    } catch (e) { if (!String(e).includes(" 404 ")) throw e; }
+  }
+  if (contacts.length || msgs.length) await ingest(contacts, msgs);
+  return contacts.length;
+}
+
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = new URL(req.url);
+
+  // ?mode=touch&id=123 — called from the portal's "Handled" button; requires a signed-in portal user
+  if (url.searchParams.get("mode") === "touch") {
+    const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: u } = await sb.auth.getUser(token);
+    if (!u?.user) return Response.json({ ok: false, error: "not signed in" }, { status: 401, headers: CORS });
+    const id = Number(url.searchParams.get("id"));
+    if (!id) return Response.json({ ok: false, error: "no id" }, { status: 400, headers: CORS });
+    try {
+      GAP = 120;
+      await recheck([id], true);
+      await sb.rpc("refresh_portal", { p_full: false });
+      const { data: row } = await sb.from("lead_state").select("in_queue,lifecycle,followup_status,priority").eq("id", id).maybeSingle();
+      return Response.json({ ok: true, lead: row ?? null }, { headers: CORS });
+    } catch (e) { return Response.json({ ok: false, error: String(e).slice(0, 200) }, { status: 500, headers: CORS }); }
+  }
+
   const mode = url.searchParams.get("mode") === "backfill" ? "backfill" : "incremental";
   const budgetMs = mode === "backfill" ? 115_000 : 100_000;
   const deadline = Date.now() + budgetMs;
@@ -109,6 +143,13 @@ Deno.serve(async (req) => {
       }
       if (finished) {
         await setState("incremental", { lastCompleted: run.startedAt });
+        // sweep: re-check the follow-up queue (most urgent first, least recently checked first)
+        const left = Math.floor((deadline - Date.now()) / (GAP + 120)) - 5;
+        if (left > 0) {
+          const { data: due } = await sb.rpc("sweep_candidates", { p_limit: Math.min(left, 150) });
+          const ids = (due ?? []).map((r: any) => Number(r.id ?? r));
+          if (ids.length) { const n = await recheck(ids, false); note = "rechecked " + n; nContacts += n; }
+        }
         await sb.rpc("track_temperature_changes");
         await setState("last_success", new Date().toISOString());
       } else note = "continues next run";
