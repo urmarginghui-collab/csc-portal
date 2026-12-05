@@ -6,6 +6,6 @@ returns table (id bigint) language sql stable security definer set search_path =
   select s.id from public.lead_state s join public.contacts c on c.id = s.id
    where s.in_queue and s.assignee_id is not null and s.priority < 9
      and c.synced_at < now() - interval '30 minutes'
-   order by (s.priority <= 4) desc, c.synced_at asc
+   order by s.priority, c.synced_at asc
    limit p_limit
 $$;
