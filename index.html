@@ -145,7 +145,7 @@ applyTheme();
 // ---------- language
 let LANG = (()=>{ try{ return localStorage.getItem("lang")||"zh"; }catch{ return "zh"; } })();
 const I = {
- zh:{ login_sub:"请用公司给你的 email 登入", chpw:"改密码", chpw_ask:"请输入新密码（至少 8 个字）：", chpw_ok:"✅ 密码已更换，下次请用新密码登入。", chpw_short:"密码太短了，至少要 8 个字。", password:"密码", login:"登入", logout:"登出", login_fail:"登入失败：", no_profile:"这个账号还没有开通 Portal 权限，请联络 manager。", manager:"（Manager）", last_sync:"最后同步",
+ zh:{ login_sub:"请用公司给你的 email 登入", handled:"✓ 已处理", handled_tip:"已经在 Respond.io 更新了（例如改成 Not Interested）。先隐藏 30 分钟，系统同步后会自动更新。", chpw:"改密码", chpw_ask:"请输入新密码（至少 8 个字）：", chpw_ok:"✅ 密码已更换，下次请用新密码登入。", chpw_short:"密码太短了，至少要 8 个字。", password:"密码", login:"登入", logout:"登出", login_fail:"登入失败：", no_profile:"这个账号还没有开通 Portal 权限，请联络 manager。", manager:"（Manager）", last_sync:"最后同步",
   tab_overview:"总览", tab_team:"CSC 表现", tab_tasks:"今日任务", tab_mytasks:"我的今日任务", tab_list:"客户名单", tab_mylist:"我的客户", tab_trend:"趋势", tab_settings:"设定", tab_help:"指标说明",
   ov_title:"总览 · 今天", ov_sub:"只算\"跟进名单\"里的客户（已排除 APPT / SHOW UP / NOT INTERESTED / REJECTED 和分行 / HR 账号）。每个数字都可以按，看背后的客户。",
   c_active:"全部 Active Leads", c_hotnew:"🔥 Hot · New", c_hotex:"🔥 Hot · EX", c_warmnew:"🟠 Warm · New", c_warmex:"🟠 Warm · EX", c_cold:"🔵 Cold", c_pending:"要跟进 Pending", c_overdue:"Overdue 过期", c_waiting:"客户在等回复", c_rate:"今日完成率", c_tasks:"个任务", c_noowner:"⚠️ 没人负责", c_noowner_hint:"离职 staff / Winy 名下，请重新分配",
@@ -153,7 +153,7 @@ const I = {
   team_title:"CSC 表现 · 今天", team_sub:"按任何数字，就会打开背后的客户名单。平均回复时间 = 过去 7 天，客户发信息到 CSC 第一次回复的平均时间。",
   col_csc:"CSC", col_assigned:"负责 Leads", col_required:"要跟进", col_fu_today:"今天已跟进", col_overdue:"Overdue", col_waiting:"客户在等", col_rate:"完成率", col_avg:"平均回复", no_data:"还没有资料", loading:"载入中…",
   min:" 分钟", hr:" 小时", tasks_of:"今日任务",
-  tasks_title_mgr:"今日任务（全部 CSC）", tasks_sub:"已经按紧急程度排好：① 客户在等 → ② Hot → ③ Warm 过期 → ④ Warm 到期 → ⑤ Cold 到期。在 Respond.io 回复之后，这里大约 5 分钟内会自动更新。", all:"全部", none_due:"🎉 没有要跟进的客户",
+  tasks_title_mgr:"今日任务（全部 CSC）", tasks_sub:"已经按紧急程度排好：① 客户在等 → ② Hot → ③ Warm 过期 → ④ Warm 到期 → ⑤ Cold 到期。在 Respond.io 回复或改 lifecycle 之后，这里大约 5–10 分钟会自动更新；不想等的话，按「✓ 已处理」先隐藏。", all:"全部", none_due:"🎉 没有要跟进的客户",
   p1:"客户在等 CSC 回复", p2:"Hot Lead 要跟进", p3:"Warm Lead 已过期", p4:"Warm Lead 今天到期", p5:"Cold Lead 到期", p9:"不急",
   k1:"客户在等", k2:"Hot 要跟进", k3:"Warm 过期", k4:"Warm 到期", k5:"Cold 到期",
   m_last_reply:"客户最后回复：", m_last_fu:"最后跟进：", m_times:"跟进 {n} 次", m_due:"到期：", open:"打开 Respond.io ↗", open_s:"打开 ↗", no_name:"(没有名字)",
@@ -169,7 +169,7 @@ const I = {
   help_title:"每个数字是怎么算的",
   ago_min:" 分钟前", ago_hr:" 小时前", ago_day:" 天前", never:"从没", unassigned:"没人负责"
  },
- en:{ login_sub:"Sign in with your company email", chpw:"Change password", chpw_ask:"Enter a new password (at least 8 characters):", chpw_ok:"✅ Password changed. Use the new one next time.", chpw_short:"Too short — at least 8 characters.", password:"Password", login:"Sign in", logout:"Sign out", login_fail:"Sign-in failed: ", no_profile:"This account has no Portal access yet. Please contact your manager.", manager:" (Manager)", last_sync:"Last sync",
+ en:{ login_sub:"Sign in with your company email", handled:"✓ Handled", handled_tip:"Already updated in Respond.io (e.g. changed to Not Interested). Hidden for 30 minutes until the next sync confirms it.", chpw:"Change password", chpw_ask:"Enter a new password (at least 8 characters):", chpw_ok:"✅ Password changed. Use the new one next time.", chpw_short:"Too short — at least 8 characters.", password:"Password", login:"Sign in", logout:"Sign out", login_fail:"Sign-in failed: ", no_profile:"This account has no Portal access yet. Please contact your manager.", manager:" (Manager)", last_sync:"Last sync",
   tab_overview:"Overview", tab_team:"CSC Performance", tab_tasks:"Today's Tasks", tab_mytasks:"My Tasks Today", tab_list:"Customers", tab_mylist:"My Customers", tab_trend:"Trends", tab_settings:"Settings", tab_help:"Definitions",
   ov_title:"Overview · Today", ov_sub:"Only leads in the active follow-up queue (APPT / SHOW UP / NOT INTERESTED / REJECTED and branch / HR accounts excluded). Click any number to see the customers behind it.",
   c_active:"Total Active Leads", c_hotnew:"🔥 Hot · New", c_hotex:"🔥 Hot · EX", c_warmnew:"🟠 Warm · New", c_warmex:"🟠 Warm · EX", c_cold:"🔵 Cold", c_pending:"Pending Follow-ups", c_overdue:"Overdue", c_waiting:"Customers Waiting", c_rate:"Today's Completion", c_tasks:"tasks", c_noowner:"⚠️ No Owner", c_noowner_hint:"Ex-staff / Winy leads — please reassign",
@@ -177,7 +177,7 @@ const I = {
   team_title:"CSC Performance · Today", team_sub:"Click any number to open the customer list. Avg response = last 7 days, from a customer message to the CSC's first reply.",
   col_csc:"CSC", col_assigned:"Assigned", col_required:"Follow-up Req.", col_fu_today:"Followed Up Today", col_overdue:"Overdue", col_waiting:"Waiting", col_rate:"Completion", col_avg:"Avg Response", no_data:"No data yet", loading:"Loading…",
   min:" min", hr:" h", tasks_of:"Today's tasks",
-  tasks_title_mgr:"Today's Tasks (all CSCs)", tasks_sub:"Sorted by urgency: ① customer waiting → ② Hot → ③ Warm overdue → ④ Warm due → ⑤ Cold due. After you reply in Respond.io this updates within ~5 minutes.", all:"All", none_due:"🎉 Nothing to follow up",
+  tasks_title_mgr:"Today's Tasks (all CSCs)", tasks_sub:"Sorted by urgency: ① customer waiting → ② Hot → ③ Warm overdue → ④ Warm due → ⑤ Cold due. After you reply or change the lifecycle in Respond.io this updates within ~5–10 minutes; press “✓ Handled” to hide it right away.", all:"All", none_due:"🎉 Nothing to follow up",
   p1:"Customer waiting for CSC reply", p2:"Hot lead needs follow-up", p3:"Warm lead overdue", p4:"Warm lead due today", p5:"Cold lead due", p9:"Not urgent",
   k1:"Customer waiting", k2:"Hot due", k3:"Warm overdue", k4:"Warm due", k5:"Cold due",
   m_last_reply:"Last reply: ", m_last_fu:"Last follow-up: ", m_times:"{n} follow-ups", m_due:"Due: ", open:"Open in Respond.io ↗", open_s:"Open ↗", no_name:"(no name)",
@@ -342,6 +342,12 @@ async function viewTeam(){
 }
 const mins = m => m==null ? "—" : m<60 ? Math.round(m)+t("min") : (m/60).toFixed(1)+t("hr");
 
+// ---------- "handled" (hide a lead for 30 min after the CSC updated it in Respond.io)
+const HID_KEY="handled_v1";
+function hidGet(){ try{ const o=JSON.parse(localStorage.getItem(HID_KEY)||"{}"); const now=Date.now(); for(const k in o) if(o[k]<now) delete o[k]; return o; }catch{ return {}; } }
+function hidAdd(id){ const o=hidGet(); o[id]=Date.now()+30*60000; try{ localStorage.setItem(HID_KEY,JSON.stringify(o)); }catch{} }
+document.addEventListener("click", e=>{ const b=e.target.closest(".hideBtn"); if(!b) return; hidAdd(b.dataset.id); const card=b.closest(".task,tr"); if(card){ card.style.transition="opacity .3s"; card.style.opacity="0"; setTimeout(()=>card.remove(),300); } });
+
 // ---------- Tasks (prioritised)
 async function viewTasks(){
   await loadExcl();
@@ -361,7 +367,8 @@ async function loadTasks(page){
   const cards=[[1,"k1","wait",c1],[2,"k2","hot",c2],[3,"k3","bad",c3],[4,"k4","warm",c4],[5,"k5","cold",c5]];
   $("#tcards").innerHTML = cards.map(c=>`<div class="card ${c[2]}" data-p="${c[0]}"><div class="lbl">${c[0]}. ${t(c[1])}</div><div class="num">${c[3].toLocaleString()}</div></div>`).join("");
   $("#tcards").onclick = e=>{ const el=e.target.closest(".card"); if(!el) return; const f={in_queue:true, owned:true, priority:Number(el.dataset.p)}; if(csc) f.assignee_id=Number(csc); openList(t("p"+el.dataset.p), f); };
-  $("#tlist").innerHTML = (data||[]).length ? data.map(taskCard).join("") : `<div class="empty">${t("none_due")}</div>`;
+  const H=hidGet(); const shown=(data||[]).filter(r=>!H[r.id]);
+  $("#tlist").innerHTML = shown.length ? shown.map(taskCard).join("") : `<div class="empty">${t("none_due")}</div>`;
   pager($("#tpager"), page, count||0, 30, p=>loadTasks(p));
 }
 function taskCard(r){
@@ -370,7 +377,7 @@ function taskCard(r){
    <div><div class="nm">${esc(r.name||t("no_name"))} <span class="pill p-${r.temperature}">${T[r.temperature]}</span> <span class="pill p-${r.lead_type}">${T[r.lead_type]}</span> <span class="pill s-${r.followup_status}">${S[r.followup_status]}</span></div>
    <div class="why">👉 ${esc(reasonOf(r))}</div>
    <div class="meta"><span>${esc(r.lifecycle||"—")}</span><span>${t("m_last_reply")}${ago(r.last_genuine_reply_at)}</span><span>${t("m_last_fu")}${ago(r.last_human_followup_at)}</span><span>${t("m_times",{n:r.human_followup_count||0})}</span><span>${t("m_due")}${fmt(r.next_due_at)}</span>${ME.role==="manager"?`<span>CSC: ${esc(ownerName(r))}</span>`:""}</div></div>
-   <div class="act"><a class="open" href="${r.respond_url}" target="_blank" rel="noopener">${t("open")}</a></div></div>`;
+   <div class="act" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="open" href="${r.respond_url}" target="_blank" rel="noopener">${t("open")}</a><button class="btn sm hideBtn" data-id="${r.id}" title="${t("handled_tip")}">${t("handled")}</button></div></div>`;
 }
 
 // ---------- Lead list with filters
