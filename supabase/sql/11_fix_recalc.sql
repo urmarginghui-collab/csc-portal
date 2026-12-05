@@ -1,0 +1,6 @@
+-- 11 (TO APPLY): recalc_after must be a FUTURE moment, otherwise every overdue lead is recomputed every 5 min.
+-- Past-due changes (Required -> Overdue at midnight, New -> EX) are handled by the nightly full refresh.
+-- Also: use temp tables + joins instead of "id = any(huge array)".
+-- (applied together with re-enabling cron:
+--   rio-sync-incremental */5, portal-refresh '2-59/5' -> track_temperature_changes(false),
+--   portal-refresh-full '5 16 * * *' (00:05 MYT) -> track_temperature_changes(true); backfill per user's A/B decision)
