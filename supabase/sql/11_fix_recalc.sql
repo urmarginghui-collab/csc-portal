@@ -1,6 +1,11 @@
--- 11 (TO APPLY): recalc_after must be a FUTURE moment, otherwise every overdue lead is recomputed every 5 min.
--- Past-due changes (Required -> Overdue at midnight, New -> EX) are handled by the nightly full refresh.
--- Also: use temp tables + joins instead of "id = any(huge array)".
--- (applied together with re-enabling cron:
---   rio-sync-incremental */5, portal-refresh '2-59/5' -> track_temperature_changes(false),
---   portal-refresh-full '5 16 * * *' (00:05 MYT) -> track_temperature_changes(true); backfill per user's A/B decision)
+-- 11 (applied 2026-12-05 after the overload incident)
+-- * active_window_days = 180 (user chose option B): prune_inactive() removes contacts with no real activity
+--   (created / genuine reply / CSC follow-up) in 180 days; messages older than 180 days are not stored.
+-- * broadcast / workflow messages are no longer stored (trigger messages_skip).
+-- * recalc_contact only rewrites rows that actually change (stopped table bloat); VACUUM FULL lead_state.
+-- * refresh_portal: next_change_at() only schedules FUTURE moments; changed ids kept in temp table _chg;
+--   rows rebuilt with leads_for(ids) (v_leads body filtered by id) so a small refresh no longer
+--   recomputes all leads (46s -> 0.4s). Advisory lock prevents overlapping runs.
+-- * Indexes: messages_kind_ts_idx / messages_credit_ts_idx replaced by partial messages_human_ts_idx.
+-- * cron: rio-sync-incremental */5, portal-refresh 2-59/5 (light), portal-refresh-full 00:05 MYT,
+--   prune-inactive 00:30 MYT, cron-log-cleanup 00:45 MYT; backfill finished/disabled.
