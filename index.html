@@ -222,7 +222,7 @@ function srcCat(source, cs){
   if(source) return source.trim().split(/\s+/)[0].toUpperCase();
   return null;
 }
-const srcCell = r => esc(srcCat(r.source, r.contact_source) || "—");
+const srcCell = r => esc(r.src_cat || srcCat(r.source, r.contact_source) || "FBW");
 const ownerName = r => r.assignee_id ? r.assignee_name : t("unassigned");
 function reasonOf(r){
   if(r.customer_waiting) return t("r_wait");
@@ -400,7 +400,7 @@ function taskCard(r){
 }
 
 // ---------- Lead list with filters
-const LIST_COLS = "id,name,assignee_id,assignee_name,team,lifecycle,temperature,lead_type,last_genuine_reply_at,last_human_followup_at,human_followup_count,followup_status,next_due_at,priority,respond_url,ads_name,contact_source,source,created_at,customer_waiting,csc_waiting,in_queue";
+const LIST_COLS = "id,name,assignee_id,assignee_name,team,lifecycle,temperature,lead_type,last_genuine_reply_at,last_human_followup_at,human_followup_count,followup_status,next_due_at,priority,respond_url,ads_name,contact_source,source,src_cat,created_at,customer_waiting,csc_waiting,in_queue";
 async function viewList(opts){
   await loadExcl();
   if(!opts?.keep) STATE.list = { title:t(ME.role==="manager"?"tab_list":"tab_mylist"), filters:{ in_queue:true }, page:0 };
@@ -445,11 +445,7 @@ let SRC_OPTS=null;
 async function fillSources(){
   if(!SRC_OPTS){ const { data } = await sb.rpc("lead_source_options"); SRC_OPTS = data||[]; }
   const dl=$("#srcList"); if(!dl) return;
-  const cats=new Map();
-  for(const r of SRC_OPTS){ if(r.field==="urap_tag") continue;
-    const c = r.field==="contact_source" ? srcCat(null, r.value) : srcCat(r.value, null);
-    if(c && c!=="URAP") cats.set(c,(cats.get(c)||0)+Number(r.n)); }
-  const list=[...cats.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+  const list=(SRC_OPTS||[]).filter(r=>r.value && r.value!=="URAP").map(r=>r.value);
   dl.innerHTML = `<option value="${esc(t("urap_all"))}"></option>` + list.map(v=>`<option value="${esc(v)}"></option>`).join("");
 }
 function chipsFor(f){
@@ -478,13 +474,11 @@ function applyFilters(q,f){
   if(f.neglected){ const x=new Date(Date.now()-14*864e5).toISOString(); q=q.neq("temperature","COLD").or(`last_human_followup_at.lt.${x},and(last_human_followup_at.is.null,created_at.lt.${x})`); }
   if(f.q) q=q.ilike("name","%"+f.q+"%");
   if(f.ad) q=q.ilike("ads_name","%"+f.ad+"%");
-  if(f.src==="urap"){
-    const tags=(SRC_OPTS||[]).filter(r=>r.field==="urap_tag").map(r=>'"'+r.value.replace(/"/g,"")+'"');
-    q = tags.length ? q.or(`source.ilike.*URAP*,tags.ov.{${tags.join(",")}}`) : q.ilike("source","%URAP%");
-  } else if(f.src){
-    const v=f.src.replace(/[,()*"]/g," ").trim();
-    q = /^urap$/i.test(v) ? q.ilike("source","%URAP%") : q.or(`contact_source.ilike.*${v}*,source.ilike.*${v}*`);
-  }
+  if(f.src==="urap") q=q.eq("src_cat","URAP");
+  else if(f.src){ const v=f.src.replace(/[,()*"]/g," ").trim();
+    const exact=(SRC_OPTS||[]).some(r=>r.value===v);
+    q = exact ? q.eq("src_cat", v) : q.ilike("src_cat", "%"+v+"%"); }
+
   if(f.tag) q=q.contains("tags",[f.tag]);
   const d=(x,end)=>new Date(x+(end?"T23:59:59+08:00":"T00:00:00+08:00")).toISOString();
   if(f.c1) q=q.gte("created_at",d(f.c1)); if(f.c2) q=q.lte("created_at",d(f.c2,1));
