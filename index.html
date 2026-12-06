@@ -160,7 +160,7 @@ const I = {
   r_wait:"客户最后讲话，还在等 CSC 回复", r_done:"今天已经跟进了", r_never:"还没有任何 CSC 跟进过", r_hot:"正在聊的 Hot Lead，已到跟进时间", r_warm:"客户之前有回，已经超过跟进时间没跟进", r_cold:"客户从没真正回复，已到定期跟进时间", r_notdue:"还没到跟进时间",
   list_title:"客户名单", f_search:"搜寻客户名字", f_search_ph:"输入名字…", f_csc:"CSC / Assignee", f_temp:"Lead 温度", f_type:"New / EX", f_status:"跟进状态", f_c1:"建档日期 从", f_c2:"建档日期 到", f_r1:"客户最后回复 从", f_r2:"客户最后回复 到", f_u1:"最后跟进 从", f_u2:"最后跟进 到", f_ad:"Ads Name（包含）", f_src:"Lead Source", f_tag:"Tag（完整名字）", urap_all:"⭐ URAP（全部）", src_ph:"选择或打字，例如 fb", grp_cs:"来源 (contact_source)", grp_s:"Source", f_incl:"包括已排除的客户？", f_incl_no:"不包括（只看跟进名单）", f_incl_yes:"包括 APPT / SHOW UP 等", f_owner:"负责人", f_noowner:"⚠️ 没人负责", apply:"套用", clear:"清除",
   ch_status:"状态: ", ch_search:"搜寻: ", ch_waiting:"客户在等", ch_tasks:"今天的任务清单", ch_futoday:"今天已跟进", ch_all:"包括已排除", ch_neglect:"超过 14 天没跟进的 Hot/Warm",
-  th_cust:"客户", th_temp:"温度", th_type:"New/EX", th_lc:"Lifecycle", th_csc:"CSC", th_lastr:"客户最后回复", th_lastf:"最后 CSC 跟进", th_cnt:"跟进次数", th_status:"状态", th_done:"任务完成", th_reason:"原因", done_no:"❌ 还没", not_yours:"(已不在你名下)", empty_list:"没有符合的客户",
+  th_cust:"客户", th_temp:"温度", th_type:"New/EX", th_lc:"Lifecycle", th_src:"Source", th_csc:"CSC", th_lastr:"客户最后回复", th_lastf:"最后 CSC 跟进", th_cnt:"跟进次数", th_status:"状态", th_done:"任务完成", th_reason:"原因", done_no:"❌ 还没", not_yours:"(已不在你名下)", empty_list:"没有符合的客户",
   see_all:"看全部 {n} 个 →", total:"共 {n} 个 · 第 {p}/{t} 页", prev:"‹ 上一页", next:"下一页 ›",
   trend_title:"趋势（最近 30 天）", trend_sub:"每天晚上 12 点会把当天的数字\"冻结\"保存。今天的数字会一直更新到午夜。", tr_temp:"Lead 温度变化", tr_neglect:"被忽略的 Leads（Hot/Warm 超过 14 天没有 CSC 跟进）",
   td_date:"日期", td_tasks:"任务", td_done:"完成", td_rate:"完成率", td_fu:"已跟进客户", td_over:"Overdue", td_wait:"客户在等", td_neg:"被忽略", tr_empty:"还没有历史资料（从今天开始记录）", tr_empty2:"从今天开始记录变化",
@@ -184,7 +184,7 @@ const I = {
   r_wait:"Customer spoke last and is waiting for a CSC reply", r_done:"Already followed up today", r_never:"No CSC has ever followed up", r_hot:"Active Hot lead — follow-up is due", r_warm:"Customer replied before; follow-up is past due", r_cold:"Customer never really replied; scheduled follow-up is due", r_notdue:"Not due yet",
   list_title:"Customers", f_search:"Search customer name", f_search_ph:"Type a name…", f_csc:"CSC / Assignee", f_temp:"Temperature", f_type:"New / EX", f_status:"Follow-up status", f_c1:"Created from", f_c2:"Created to", f_r1:"Last reply from", f_r2:"Last reply to", f_u1:"Last follow-up from", f_u2:"Last follow-up to", f_ad:"Ads Name (contains)", f_src:"Lead Source", f_tag:"Tag (exact name)", urap_all:"⭐ URAP (all)", src_ph:"Pick or type, e.g. fb", grp_cs:"Source channel", grp_s:"Source", f_incl:"Include excluded?", f_incl_no:"No (active queue only)", f_incl_yes:"Include APPT / SHOW UP etc.", f_owner:"Owner", f_noowner:"⚠️ No owner", apply:"Apply", clear:"Clear",
   ch_status:"Status: ", ch_search:"Search: ", ch_waiting:"Customer waiting", ch_tasks:"Today's task list", ch_futoday:"Followed up today", ch_all:"Incl. excluded", ch_neglect:"Hot/Warm not followed up for 14+ days",
-  th_cust:"Customer", th_temp:"Temp", th_type:"New/EX", th_lc:"Lifecycle", th_csc:"CSC", th_lastr:"Last reply", th_lastf:"Last CSC follow-up", th_cnt:"Follow-ups", th_status:"Status", th_done:"Task done", th_reason:"Reason", done_no:"❌ Not yet", not_yours:"(no longer yours)", empty_list:"No matching customers",
+  th_cust:"Customer", th_temp:"Temp", th_type:"New/EX", th_lc:"Lifecycle", th_src:"Source", th_csc:"CSC", th_lastr:"Last reply", th_lastf:"Last CSC follow-up", th_cnt:"Follow-ups", th_status:"Status", th_done:"Task done", th_reason:"Reason", done_no:"❌ Not yet", not_yours:"(no longer yours)", empty_list:"No matching customers",
   see_all:"See all {n} →", total:"{n} total · page {p}/{t}", prev:"‹ Prev", next:"Next ›",
   trend_title:"Trends (last 30 days)", trend_sub:"Each day's numbers are frozen at midnight. Today's numbers keep updating until then.", tr_temp:"Temperature changes", tr_neglect:"Neglected leads (Hot/Warm, no CSC follow-up for 14+ days)",
   td_date:"Date", td_tasks:"Tasks", td_done:"Done", td_rate:"Rate", td_fu:"Customers followed up", td_over:"Overdue", td_wait:"Waiting", td_neg:"Neglected", tr_empty:"No history yet (recording starts today)", tr_empty2:"Recording starts today",
@@ -215,6 +215,8 @@ const fmt = d => { if(!d) return "—"; const x=new Date(d); return x.toLocaleSt
 const ago = d => { if(!d) return t("never"); const h=(Date.now()-new Date(d))/36e5; if(h<1) return Math.max(1,Math.round(h*60))+t("ago_min"); if(h<48) return Math.round(h)+t("ago_hr"); return Math.round(h/24)+t("ago_day"); };
 const todayMY = () => new Date(Date.now()+8*36e5).toISOString().slice(0,10);
 const pct = (a,b) => b ? Math.round(a*100/b)+"%" : "—";
+const srcCell = r => { const a=r.source, b=r.contact_source && !/^[0-9]+$/.test(r.contact_source) ? r.contact_source : null;
+  if(!a && !b) return "—"; if(a && b && a!==b) return `${esc(a)} <small style="color:var(--muted)">${esc(b)}</small>`; return esc(a||b); };
 const ownerName = r => r.assignee_id ? r.assignee_name : t("unassigned");
 function reasonOf(r){
   if(r.customer_waiting) return t("r_wait");
@@ -387,7 +389,7 @@ function taskCard(r){
   return `<div class="task"><div class="pr pr${r.priority}">${r.priority<9?r.priority:"·"}</div>
    <div><div class="nm">${esc(r.name||t("no_name"))} <span class="pill p-${r.temperature}">${T[r.temperature]}</span> <span class="pill p-${r.lead_type}">${T[r.lead_type]}</span> <span class="pill s-${r.followup_status}">${S[r.followup_status]}</span></div>
    <div class="why">👉 ${esc(reasonOf(r))}</div>
-   <div class="meta"><span>${esc(r.lifecycle||"—")}</span><span>${t("m_last_reply")}${ago(r.last_genuine_reply_at)}</span><span>${t("m_last_fu")}${ago(r.last_human_followup_at)}</span><span>${t("m_times",{n:r.human_followup_count||0})}</span><span>${t("m_due")}${fmt(r.next_due_at)}</span>${ME.role==="manager"?`<span>CSC: ${esc(ownerName(r))}</span>`:""}</div></div>
+   <div class="meta"><span>${esc(r.lifecycle||"—")}</span><span>Source: ${srcCell(r)}</span><span>${t("m_last_reply")}${ago(r.last_genuine_reply_at)}</span><span>${t("m_last_fu")}${ago(r.last_human_followup_at)}</span><span>${t("m_times",{n:r.human_followup_count||0})}</span><span>${t("m_due")}${fmt(r.next_due_at)}</span>${ME.role==="manager"?`<span>CSC: ${esc(ownerName(r))}</span>`:""}</div></div>
    <div class="act" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="open" href="${r.respond_url}" target="_blank" rel="noopener">${t("open")}</a><button class="btn sm hideBtn" data-id="${r.id}" title="${t("handled_tip")}">${t("handled")}</button></div></div>`;
 }
 
@@ -499,8 +501,8 @@ async function renderLeadTable(el, f, page, size, compact, onPage){
   el.classList.remove("loading");
   if(!rows.length){ el.innerHTML=`<div class="empty">${t("empty_list")}</div>`; return; }
   const isMgr = ME.role==="manager", S=ST();
-  el.innerHTML = `<table><thead><tr><th>${t("th_cust")}</th><th>${t("th_temp")}</th><th>${t("th_type")}</th><th>${t("th_lc")}</th>${isMgr?`<th>${t("th_csc")}</th>`:""}<th>${t("th_lastr")}</th><th>${t("th_lastf")}</th><th>${t("th_cnt")}</th><th>${t("th_status")}</th>${f.task_today?`<th>${t("th_done")}</th>`:`<th>${t("th_reason")}</th>`}<th></th></tr></thead><tbody>`
-   + rows.map(r=>`<tr><td><b>${esc(r.name||"—")}</b></td><td>${r.temperature?`<span class="pill p-${r.temperature}">${T[r.temperature]}</span>`:""}</td><td>${r.lead_type?`<span class="pill p-${r.lead_type}">${T[r.lead_type]}</span>`:""}</td><td>${esc(r.lifecycle||"—")}</td>${isMgr?`<td>${esc(r.temperature?ownerName(r):"")}</td>`:""}
+  el.innerHTML = `<table><thead><tr><th>${t("th_cust")}</th><th>${t("th_temp")}</th><th>${t("th_type")}</th><th>${t("th_lc")}</th><th>${t("th_src")}</th>${isMgr?`<th>${t("th_csc")}</th>`:""}<th>${t("th_lastr")}</th><th>${t("th_lastf")}</th><th>${t("th_cnt")}</th><th>${t("th_status")}</th>${f.task_today?`<th>${t("th_done")}</th>`:`<th>${t("th_reason")}</th>`}<th></th></tr></thead><tbody>`
+   + rows.map(r=>`<tr><td><b>${esc(r.name||"—")}</b></td><td>${r.temperature?`<span class="pill p-${r.temperature}">${T[r.temperature]}</span>`:""}</td><td>${r.lead_type?`<span class="pill p-${r.lead_type}">${T[r.lead_type]}</span>`:""}</td><td>${esc(r.lifecycle||"—")}</td><td>${srcCell(r)}</td>${isMgr?`<td>${esc(r.temperature?ownerName(r):"")}</td>`:""}
      <td title="${fmt(r.last_genuine_reply_at)}">${ago(r.last_genuine_reply_at)}</td><td title="${fmt(r.last_human_followup_at)}">${ago(r.last_human_followup_at)}</td><td class="n">${r.human_followup_count??""}</td>
      <td>${r.followup_status?`<span class="pill s-${r.followup_status}">${S[r.followup_status]}</span>`:""}</td>
      <td>${f.task_today?(r._done?`✅ ${fmt(r._done)}`:t("done_no")):(r.temperature?esc(reasonOf(r)):"")}</td>
