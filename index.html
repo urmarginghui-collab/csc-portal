@@ -419,7 +419,6 @@ async function viewList(opts){
     <div><label>${t("f_u1")}</label><input type="date" id="f_u1"></div><div><label>${t("f_u2")}</label><input type="date" id="f_u2"></div>
     <div><label>${t("f_ad")}</label><input id="f_ad"></div>
     <div><label>${t("f_src")}</label><input id="f_src" list="srcList" placeholder="${t("src_ph")}" autocomplete="off"><datalist id="srcList"></datalist></div>
-    <div><label>${t("f_tag")}</label><input id="f_tag" placeholder="URAPNEW"></div>
     <div><label>${t("f_incl")}</label><select id="f_all"><option value="">${t("f_incl_no")}</option><option value="1">${t("f_incl_yes")}</option></select></div>
   </div>
   <div style="display:flex;gap:8px"><button class="btn pri" id="fgo">${t("apply")}</button><button class="btn" id="freset">${t("clear")}</button></div></div>
@@ -428,13 +427,13 @@ async function viewList(opts){
   await fillSources();
   const set=(id,v)=>{ const el=$("#"+id); if(el&&v!=null) el.value=v; };
   set("f_q",f.q); set("f_as", f.unowned ? "none" : f.assignee_id); set("f_t",f.temperature); set("f_ty",f.lead_type); set("f_lc",f.lifecycle);
-  set("f_st", Array.isArray(f.status)&&f.status.length===1?f.status[0]:""); set("f_c1",f.c1); set("f_c2",f.c2); set("f_r1",f.r1); set("f_r2",f.r2); set("f_u1",f.u1); set("f_u2",f.u2); set("f_ad",f.ad); set("f_src",f.src==="urap"?t("urap_all"):f.src); set("f_tag",f.tag); set("f_all", f.all?"1":"");
+  set("f_st", Array.isArray(f.status)&&f.status.length===1?f.status[0]:""); set("f_c1",f.c1); set("f_c2",f.c2); set("f_r1",f.r1); set("f_r2",f.r2); set("f_u1",f.u1); set("f_u2",f.u2); set("f_ad",f.ad); set("f_src",f.src==="urap"?t("urap_all"):f.src); set("f_all", f.all?"1":"");
   let statusTouched=false; $("#f_st").onchange = ()=>{ statusTouched=true; $("#fgo").click(); };
   document.querySelectorAll(".filters select").forEach(el=>{ if(el.id!=="f_st") el.addEventListener("change", ()=>$("#fgo").click()); });
   document.querySelectorAll(".filters input").forEach(el=>el.addEventListener("keydown", e=>{ if(e.key==="Enter") $("#fgo").click(); }));
   document.querySelectorAll(".filters input[type=date], #f_src").forEach(el=>el.addEventListener("change", ()=>$("#fgo").click()));
   $("#fgo").onclick = ()=>{ const g=id=>$("#"+id)?.value||undefined; const as=g("f_as");
-    const nf = { ...STATE.list.filters, q:g("f_q"), temperature:g("f_t"), lead_type:g("f_ty"), lifecycle:g("f_lc"), c1:g("f_c1"),c2:g("f_c2"),r1:g("f_r1"),r2:g("f_r2"),u1:g("f_u1"),u2:g("f_u2"), ad:g("f_ad"), src:(v=>!v?undefined:(v===t("urap_all")||/^⭐/.test(v)?"urap":v))(g("f_src")?.trim()), tag:g("f_tag")?.trim() };
+    const nf = { ...STATE.list.filters, q:g("f_q"), temperature:g("f_t"), lead_type:g("f_ty"), lifecycle:g("f_lc"), c1:g("f_c1"),c2:g("f_c2"),r1:g("f_r1"),r2:g("f_r2"),u1:g("f_u1"),u2:g("f_u2"), ad:g("f_ad"), src:(v=>!v?undefined:(v===t("urap_all")||/^⭐/.test(v)?"urap":v))(g("f_src")?.trim()) };
     if(isMgr){ delete nf.assignee_id; delete nf.unowned; if(as==="none") nf.unowned=true; else if(as) nf.assignee_id=Number(as); }
     nf.status = g("f_st") ? [g("f_st")] : (statusTouched ? undefined : STATE.list.filters.status);
     if(g("f_all")){ delete nf.in_queue; nf.all=true; } else { nf.in_queue=true; delete nf.all; }
