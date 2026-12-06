@@ -215,8 +215,14 @@ const fmt = d => { if(!d) return "—"; const x=new Date(d); return x.toLocaleSt
 const ago = d => { if(!d) return t("never"); const h=(Date.now()-new Date(d))/36e5; if(h<1) return Math.max(1,Math.round(h*60))+t("ago_min"); if(h<48) return Math.round(h)+t("ago_hr"); return Math.round(h/24)+t("ago_day"); };
 const todayMY = () => new Date(Date.now()+8*36e5).toISOString().slice(0,10);
 const pct = (a,b) => b ? Math.round(a*100/b)+"%" : "—";
-const srcCell = r => { const a=r.source, b=r.contact_source && !/^[0-9]+$/.test(r.contact_source) ? r.contact_source : null;
-  if(!a && !b) return "—"; if(a && b && a!==b) return `${esc(a)} <small style="color:var(--muted)">${esc(b)}</small>`; return esc(a||b); };
+// simple source category: URAP / FBW / FBM / TikTok / IG ... (no CSC names, no versions)
+function srcCat(source, cs){
+  if(source && /^urap/i.test(source)) return "URAP";
+  if(cs && !/^[0-9]+$/.test(cs)) return cs;
+  if(source) return source.trim().split(/\s+/)[0].toUpperCase();
+  return null;
+}
+const srcCell = r => esc(srcCat(r.source, r.contact_source) || "—");
 const ownerName = r => r.assignee_id ? r.assignee_name : t("unassigned");
 function reasonOf(r){
   if(r.customer_waiting) return t("r_wait");
@@ -440,8 +446,12 @@ let SRC_OPTS=null;
 async function fillSources(){
   if(!SRC_OPTS){ const { data } = await sb.rpc("lead_source_options"); SRC_OPTS = data||[]; }
   const dl=$("#srcList"); if(!dl) return;
-  const seen=new Set(); const rows=SRC_OPTS.filter(r=>r.field!=="urap_tag").filter(r=>{ if(seen.has(r.value)) return false; seen.add(r.value); return true; });
-  dl.innerHTML = `<option value="${esc(t("urap_all"))}"></option>` + rows.map(r=>`<option value="${esc(r.value)}">${r.n}</option>`).join("");
+  const cats=new Map();
+  for(const r of SRC_OPTS){ if(r.field==="urap_tag") continue;
+    const c = r.field==="contact_source" ? srcCat(null, r.value) : srcCat(r.value, null);
+    if(c && c!=="URAP") cats.set(c,(cats.get(c)||0)+Number(r.n)); }
+  const list=[...cats.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+  dl.innerHTML = `<option value="${esc(t("urap_all"))}"></option>` + list.map(v=>`<option value="${esc(v)}"></option>`).join("");
 }
 function chipsFor(f){
   const S=ST(), c=[]; if(f.assignee_id) c.push("CSC: "+(USERS[f.assignee_id]||f.assignee_id)); if(f.unowned) c.push(t("f_noowner")); if(f.temperature) c.push(T[f.temperature]); if(f.lead_type) c.push(T[f.lead_type]);
@@ -474,8 +484,7 @@ function applyFilters(q,f){
     q = tags.length ? q.or(`source.ilike.*URAP*,tags.ov.{${tags.join(",")}}`) : q.ilike("source","%URAP%");
   } else if(f.src){
     const v=f.src.replace(/[,()*"]/g," ").trim();
-    const exact=(SRC_OPTS||[]).some(r=>r.field!=="urap_tag" && r.value===f.src);
-    q = exact ? q.or(`contact_source.eq."${v}",source.eq."${v}"`) : q.or(`contact_source.ilike.*${v}*,source.ilike.*${v}*`);
+    q = /^urap$/i.test(v) ? q.ilike("source","%URAP%") : q.or(`contact_source.ilike.*${v}*,source.ilike.*${v}*`);
   }
   if(f.tag) q=q.contains("tags",[f.tag]);
   const d=(x,end)=>new Date(x+(end?"T23:59:59+08:00":"T00:00:00+08:00")).toISOString();
