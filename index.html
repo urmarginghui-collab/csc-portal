@@ -80,6 +80,10 @@ td .cl.z{color:var(--muted);font-weight:400}
 .open{background:#25d366;border-color:#25d366;color:#fff;text-decoration:none;display:inline-block;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:600}
 /* filters */
 .filters{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));margin-bottom:12px}
+.msel{position:relative}.msel-btn{width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;padding:6px 26px 6px 8px;background:var(--surf);color:var(--ink);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;font:inherit}.msel-btn:after{content:"▾";position:absolute;right:9px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.msel-pop{position:absolute;z-index:50;top:calc(100% + 4px);left:0;min-width:100%;max-height:320px;overflow:auto;background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.filters .msel-pop label{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:13px;color:var(--ink);cursor:pointer;margin:0;white-space:nowrap}.msel-pop label:hover{background:var(--line)}.filters .msel-pop input{width:auto}
+.msel-foot{display:flex;justify-content:space-between;gap:6px;padding:6px 4px 2px;border-top:1px solid var(--line);margin-top:4px}
 .filters label{font-size:11px;color:var(--muted);display:block;margin-bottom:3px}
 .filters input,.filters select{width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surf);color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
@@ -373,11 +377,20 @@ async function viewTasks(){
   await loadExcl();
   const isMgr = ME.role==="manager";
   $("#main").innerHTML = `<h2>${isMgr?t("tasks_title_mgr"):t("tab_mytasks")}</h2><div class="sub">${t("tasks_sub")}</div>
-  <div class="filters" style="max-width:${isMgr?1000:680}px">${isMgr?`<div><label>${t("col_csc")}</label><select id="tcsc"><option value="">${t("all")}</option></select></div>`:""}<div><label>${t("f_src")}</label><input id="tsrc" list="srcList" placeholder="${t("src_ph")}" autocomplete="off"><datalist id="srcList"></datalist></div><div><label>${t("f_temp")}</label><select id="ttemp"><option value="">${t("all")}</option>${["HOT","WARM","COLD"].map(x=>`<option value="${x}">${T[x]}</option>`).join("")}</select></div></div>
+  <div class="filters" style="max-width:${isMgr?1000:680}px">${isMgr?`<div><label>${t("col_csc")}</label><select id="tcsc"><option value="">${t("all")}</option></select></div>`:""}<div><label>${t("f_src")}</label><div class="msel" id="tsrcBox"><button type="button" class="msel-btn" id="tsrcBtn">${t("all")}</button><div class="msel-pop" id="tsrcPop" hidden></div></div></div><div><label>${t("f_temp")}</label><select id="ttemp"><option value="">${t("all")}</option>${["HOT","WARM","COLD"].map(x=>`<option value="${x}">${T[x]}</option>`).join("")}</select></div></div>
   <div class="grid" id="tcards"></div><div id="tlist"></div><div class="pager" id="tpager"></div>`;
   if(isMgr){ const sel=$("#tcsc"); (await cscOptions()).forEach(([id,n])=>sel.insertAdjacentHTML("beforeend",`<option value="${id}">${esc(n)}</option>`)); sel.onchange=()=>loadTasks(0); }
   $("#ttemp").onchange=()=>loadTasks(0);
-  fillSources(); const ts=$("#tsrc"); ts.addEventListener("change",()=>loadTasks(0)); ts.addEventListener("keydown",e=>{ if(e.key==="Enter") loadTasks(0); }); ts.addEventListener("input",()=>{ if(!ts.value) loadTasks(0); });
+  await fillSources(); TSRC=[]; const pop=$("#tsrcPop"), btn=$("#tsrcBtn");
+  const opts=["URAP", ...(SRC_OPTS||[]).filter(r=>r.value && r.value!=="URAP").map(r=>r.value)];
+  pop.innerHTML = opts.map(v=>`<label><input type="checkbox" value="${esc(v)}"> ${v==="URAP"?"⭐ URAP":esc(v)}</label>`).join("") + `<div class="msel-foot"><button type="button" class="btn sm" id="tsrcClr">${t("clear")}</button><button type="button" class="btn sm" id="tsrcOk">OK</button></div>`;
+  const label=()=>{ btn.textContent = TSRC.length ? TSRC.join(", ") : t("all"); };
+  const apply=()=>{ TSRC=[...pop.querySelectorAll("input:checked")].map(x=>x.value); label(); pop.hidden=true; loadTasks(0); };
+  btn.onclick=e=>{ e.stopPropagation(); if(!pop.hidden) apply(); else pop.hidden=false; };
+  pop.onclick=e=>e.stopPropagation();
+  $("#tsrcOk").onclick=apply;
+  $("#tsrcClr").onclick=()=>{ pop.querySelectorAll("input").forEach(x=>x.checked=false); apply(); };
+  document.addEventListener("click",()=>{ if(pop.isConnected && !pop.hidden) apply(); });
   loadTasks(0);
 }
 function srcQ(q,src){
@@ -391,14 +404,14 @@ const srcVal = v => !v ? undefined : (v===t("urap_all")||/^⭐/.test(v) ? "urap"
 async function loadTasks(page){
   const csc = ME.role==="manager" ? $("#tcsc")?.value : null;
   let q = sb.from("lead_state").select("*",{count:"exact"}).eq("in_queue",true).not("assignee_id","is",null).lt("priority",9).order("priority").order("next_due_at").range(page*30, page*30+29);
-  const src = srcVal($("#tsrc")?.value.trim());
+  const srcs = TSRC.slice();
   const temp = $("#ttemp")?.value||"";
-  if(csc) q=q.eq("assignee_id", csc); q=srcQ(q,src); if(temp) q=q.eq("temperature",temp);
-  const cq = async p => { let x=sb.from("lead_state").select("id",{count:"exact",head:true}).eq("in_queue",true).not("assignee_id","is",null).eq("priority",p); if(csc) x=x.eq("assignee_id",csc); x=srcQ(x,src); if(temp) x=x.eq("temperature",temp); return (await x).count||0; };
+  if(csc) q=q.eq("assignee_id", csc); if(srcs.length) q=q.in("src_cat",srcs); if(temp) q=q.eq("temperature",temp);
+  const cq = async p => { let x=sb.from("lead_state").select("id",{count:"exact",head:true}).eq("in_queue",true).not("assignee_id","is",null).eq("priority",p); if(csc) x=x.eq("assignee_id",csc); if(srcs.length) x=x.in("src_cat",srcs); if(temp) x=x.eq("temperature",temp); return (await x).count||0; };
   const [{ data, count }, c1,c2,c3,c4,c5] = await Promise.all([q, cq(1),cq(2),cq(3),cq(4),cq(5)]);
   const cards=[[1,"k1","wait",c1],[2,"k2","hot",c2],[3,"k3","bad",c3],[4,"k4","warm",c4],[5,"k5","cold",c5]];
   $("#tcards").innerHTML = cards.map(c=>`<div class="card ${c[2]}" data-p="${c[0]}"><div class="lbl">${c[0]}. ${t(c[1])}</div><div class="num">${c[3].toLocaleString()}</div></div>`).join("");
-  $("#tcards").onclick = e=>{ const el=e.target.closest(".card"); if(!el) return; const f={in_queue:true, owned:true, priority:Number(el.dataset.p)}; if(csc) f.assignee_id=Number(csc); if(src) f.src=src; if(temp) f.temperature=temp; openList(t("p"+el.dataset.p), f); };
+  $("#tcards").onclick = e=>{ const el=e.target.closest(".card"); if(!el) return; const f={in_queue:true, owned:true, priority:Number(el.dataset.p)}; if(csc) f.assignee_id=Number(csc); if(srcs.length) f.srcs=srcs; if(temp) f.temperature=temp; openList(t("p"+el.dataset.p), f); };
   const H=hidGet(); const shown=(data||[]).filter(r=>!H[r.id]);
   $("#tlist").innerHTML = shown.length ? shown.map(taskCard).join("") : `<div class="empty">${t("none_due")}</div>`;
   pager($("#tpager"), page, count||0, 30, p=>loadTasks(p));
@@ -454,7 +467,7 @@ async function viewList(opts){
   $("#freset").onclick = ()=>{ STATE.list={title:t(isMgr?"tab_list":"tab_mylist"),filters:{in_queue:true},page:0}; viewList({keep:true}); };
   refreshList();
 }
-let SRC_OPTS=null;
+let SRC_OPTS=null, TSRC=[];
 async function fillSources(){
   if(!SRC_OPTS){ const { data } = await sb.rpc("lead_source_options"); SRC_OPTS = data||[]; }
   const dl=$("#srcList"); if(!dl) return;
@@ -465,7 +478,7 @@ function chipsFor(f){
   const S=ST(), c=[]; if(f.assignee_id) c.push("CSC: "+(USERS[f.assignee_id]||f.assignee_id)); if(f.unowned) c.push(t("f_noowner")); if(f.temperature) c.push(T[f.temperature]); if(f.lead_type) c.push(T[f.lead_type]);
   if(f.status) c.push(t("ch_status")+f.status.map(s=>S[s]).join(" / ")); if(f.customer_waiting) c.push(t("ch_waiting")); if(f.priority) c.push(t("p"+f.priority));
   if(f.task_today) c.push(t("ch_tasks")); if(f.followed_up_today) c.push(t("ch_futoday")); if(f.lifecycle) c.push(f.lifecycle); if(f.q) c.push(t("ch_search")+f.q);
-  if(f.src) c.push(f.src==="urap" ? t("urap_all") : "Source: "+f.src); if(f.tag) c.push("Tag: "+f.tag); if(f.all) c.push(t("ch_all")); if(f.neglected) c.push(t("ch_neglect")); return c;
+  if(f.src) c.push(f.src==="urap" ? t("urap_all") : "Source: "+f.src); if(f.srcs?.length) c.push("Source: "+f.srcs.join(", ")); if(f.tag) c.push("Tag: "+f.tag); if(f.all) c.push(t("ch_all")); if(f.neglected) c.push(t("ch_neglect")); return c;
 }
 async function refreshList(){
   const f=STATE.list.filters; $("#chips").innerHTML = chipsFor(f).map(x=>`<span class="chip">${esc(x)}</span>`).join("");
@@ -487,7 +500,7 @@ function applyFilters(q,f){
   if(f.neglected){ const x=new Date(Date.now()-14*864e5).toISOString(); q=q.neq("temperature","COLD").or(`last_human_followup_at.lt.${x},and(last_human_followup_at.is.null,created_at.lt.${x})`); }
   if(f.q) q=q.ilike("name","%"+f.q+"%");
   if(f.ad) q=q.ilike("ads_name","%"+f.ad+"%");
-  q=srcQ(q,f.src);
+  q=srcQ(q,f.src); if(f.srcs?.length) q=q.in("src_cat",f.srcs);
 
   if(f.tag) q=q.contains("tags",[f.tag]);
   const d=(x,end)=>new Date(x+(end?"T23:59:59+08:00":"T00:00:00+08:00")).toISOString();
