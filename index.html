@@ -146,7 +146,7 @@ applyTheme();
 // ---------- language
 let LANG = (()=>{ try{ return localStorage.getItem("lang")||"zh"; }catch{ return "zh"; } })();
 const I = {
- zh:{ login_sub:"请用公司给你的 email 登入", handled:"✓ 已处理", checking:"检查中…", still_there:"系统刚刚去 Respond.io 重新检查了：这个客户现在的 lifecycle 还是「{lc}」，而且还需要跟进。先帮你隐藏 30 分钟，请确认 Respond.io 里有没有改成功。", handled_tip:"已经处理了（例如客户说要再安排）。这个客户会先从任务里拿掉，等到下一次该跟进的日子，或客户再回复时，会自动回来。", handled_fail:"没办法标记，请再试一次：", chpw:"改密码", chpw_ask:"请输入新密码（至少 8 个字）：", chpw_ok:"✅ 密码已更换，下次请用新密码登入。", chpw_short:"密码太短了，至少要 8 个字。", password:"密码", login:"登入", logout:"登出", login_fail:"登入失败：", no_profile:"这个账号还没有开通 Portal 权限，请联络 manager。", manager:"（Manager）", last_sync:"最后同步",
+ zh:{ login_sub:"请用公司给你的 email 登入", handled:"✓ 已处理", checking:"检查中…", still_there:"系统刚刚去 Respond.io 重新检查了：这个客户现在的 lifecycle 还是「{lc}」，而且还需要跟进。先帮你隐藏 30 分钟，请确认 Respond.io 里有没有改成功。", handled_tip:"已经处理了（例如客户说要再安排）。这个客户会先从任务里拿掉，等到下一次该跟进的日子，或客户再回复时，会自动回来。", handled_done:"✓ 已处理好", handled_fail:"没办法标记，请再试一次：", chpw:"改密码", chpw_ask:"请输入新密码（至少 8 个字）：", chpw_ok:"✅ 密码已更换，下次请用新密码登入。", chpw_short:"密码太短了，至少要 8 个字。", password:"密码", login:"登入", logout:"登出", login_fail:"登入失败：", no_profile:"这个账号还没有开通 Portal 权限，请联络 manager。", manager:"（Manager）", last_sync:"最后同步",
   tab_overview:"总览", tab_team:"CSC 表现", tab_tasks:"今日任务", tab_mytasks:"我的今日任务", tab_list:"客户名单", tab_mylist:"我的客户", tab_trend:"趋势", tab_settings:"设定", tab_help:"指标说明",
   ov_title:"总览 · 今天", ov_sub:"只算\"跟进名单\"里的客户（已排除 APPT / SHOW UP / NOT INTERESTED / REJECTED 和分行 / HR 账号）。每个数字都可以按，看背后的客户。",
   c_active:"全部 Active Leads", c_hotnew:"🔥 Hot · New", c_hotex:"🔥 Hot · EX", c_warmnew:"🟠 Warm · New", c_warmex:"🟠 Warm · EX", c_cold:"🔵 Cold", c_pending:"要跟进 Pending", c_overdue:"Overdue 过期", c_waiting:"客户在等回复", c_rate:"今日完成率", c_tasks:"个任务", c_noowner:"⚠️ 没人负责", c_noowner_hint:"离职 staff / Winy 名下，请重新分配",
@@ -170,7 +170,7 @@ const I = {
   help_title:"每个数字是怎么算的",
   ago_min:" 分钟前", ago_hr:" 小时前", ago_day:" 天前", never:"从没", unassigned:"没人负责"
  },
- en:{ login_sub:"Sign in with your company email", handled:"✓ Handled", checking:"Checking…", still_there:"Just re-checked Respond.io: this customer's lifecycle is still \u201c{lc}\u201d and still needs follow-up. Hidden for 30 minutes — please check the change was saved in Respond.io.", handled_tip:"Handled (e.g. customer will arrange later). Removed from tasks until the next scheduled follow-up, or until the customer replies again.", handled_fail:"Could not mark as handled, please try again: ", chpw:"Change password", chpw_ask:"Enter a new password (at least 8 characters):", chpw_ok:"✅ Password changed. Use the new one next time.", chpw_short:"Too short — at least 8 characters.", password:"Password", login:"Sign in", logout:"Sign out", login_fail:"Sign-in failed: ", no_profile:"This account has no Portal access yet. Please contact your manager.", manager:" (Manager)", last_sync:"Last sync",
+ en:{ login_sub:"Sign in with your company email", handled:"✓ Handled", checking:"Checking…", still_there:"Just re-checked Respond.io: this customer's lifecycle is still \u201c{lc}\u201d and still needs follow-up. Hidden for 30 minutes — please check the change was saved in Respond.io.", handled_tip:"Handled (e.g. customer will arrange later). Removed from tasks until the next scheduled follow-up, or until the customer replies again.", handled_done:"✓ Done", handled_fail:"Could not mark as handled, please try again: ", chpw:"Change password", chpw_ask:"Enter a new password (at least 8 characters):", chpw_ok:"✅ Password changed. Use the new one next time.", chpw_short:"Too short — at least 8 characters.", password:"Password", login:"Sign in", logout:"Sign out", login_fail:"Sign-in failed: ", no_profile:"This account has no Portal access yet. Please contact your manager.", manager:" (Manager)", last_sync:"Last sync",
   tab_overview:"Overview", tab_team:"CSC Performance", tab_tasks:"Today's Tasks", tab_mytasks:"My Tasks Today", tab_list:"Customers", tab_mylist:"My Customers", tab_trend:"Trends", tab_settings:"Settings", tab_help:"Definitions",
   ov_title:"Overview · Today", ov_sub:"Only leads in the active follow-up queue (APPT / SHOW UP / NOT INTERESTED / REJECTED and branch / HR accounts excluded). Click any number to see the customers behind it.",
   c_active:"Total Active Leads", c_hotnew:"🔥 Hot · New", c_hotex:"🔥 Hot · EX", c_warmnew:"🟠 Warm · New", c_warmex:"🟠 Warm · EX", c_cold:"🔵 Cold", c_pending:"Pending Follow-ups", c_overdue:"Overdue", c_waiting:"Customers Waiting", c_rate:"Today's Completion", c_tasks:"tasks", c_noowner:"⚠️ No Owner", c_noowner_hint:"Ex-staff / Winy leads — please reassign",
@@ -364,6 +364,7 @@ document.addEventListener("click", async e=>{ const b=e.target.closest(".hideBtn
   let m=null; try{ const { data, error } = await sb.rpc("mark_handled", { p_id: Number(id) }); m = error ? { ok:false, error:error.message } : data; }catch(err){ m={ ok:false, error:String(err) }; }
   if(!m?.ok){ b.disabled=false; b.textContent=t("handled"); window.alert(t("handled_fail")+(m?.error||"")); return; }
   hidAdd(id);
+  if(card && card.tagName==="TR"){ b.outerHTML=`<span style="color:var(--muted);font-size:12px">${t("handled_done")}</span>`; const st=card.querySelector(".pill[class*=' s-']"); if(st) st.remove(); return; }
   if(card){ card.style.transition="opacity .3s"; card.style.opacity="0"; setTimeout(()=>card.remove(),300); }
 });
 
@@ -517,7 +518,7 @@ async function renderLeadTable(el, f, page, size, compact, onPage){
      <td title="${fmt(r.last_genuine_reply_at)}">${ago(r.last_genuine_reply_at)}</td><td title="${fmt(r.last_human_followup_at)}">${ago(r.last_human_followup_at)}</td><td class="n">${r.human_followup_count??""}</td>
      <td>${r.followup_status?`<span class="pill s-${r.followup_status}">${S[r.followup_status]}</span>`:""}</td>
      <td>${f.task_today?(r._done?`✅ ${fmt(r._done)}`:t("done_no")):(r.temperature?esc(reasonOf(r)):"")}</td>
-     <td>${r.respond_url?`<a class="open" href="${r.respond_url}" target="_blank" rel="noopener">${t("open_s")}</a>`:""}</td></tr>`).join("") + `</tbody></table>`;
+     <td style="white-space:nowrap">${r.respond_url?`<a class="open" href="${r.respond_url}" target="_blank" rel="noopener">${t("open_s")}</a>`:""}${r.in_queue&&["CUSTOMER_WAITING","FOLLOW_UP_REQUIRED","OVERDUE"].includes(r.followup_status)?` <button class="btn sm hideBtn" data-id="${r.id}" title="${t("handled_tip")}">${t("handled")}</button>`:""}</td></tr>`).join("") + `</tbody></table>`;
   if(compact){ if(count>size){ el.insertAdjacentHTML("beforeend",`<div class="pager"><button class="btn sm" id="seeAll">${t("see_all",{n:count})}</button></div>`); $("#seeAll",el).onclick=()=>openList(t("urgent"),f); } }
   else { const p=document.createElement("div"); p.className="pager"; el.appendChild(p); pager(p,page,count,size,onPage); }
 }
