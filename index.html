@@ -373,20 +373,30 @@ async function viewTasks(){
   await loadExcl();
   const isMgr = ME.role==="manager";
   $("#main").innerHTML = `<h2>${isMgr?t("tasks_title_mgr"):t("tab_mytasks")}</h2><div class="sub">${t("tasks_sub")}</div>
-  ${isMgr?`<div class="filters" style="max-width:340px"><div><label>${t("col_csc")}</label><select id="tcsc"><option value="">${t("all")}</option></select></div></div>`:""}
+  <div class="filters" style="max-width:${isMgr?680:340}px">${isMgr?`<div><label>${t("col_csc")}</label><select id="tcsc"><option value="">${t("all")}</option></select></div>`:""}<div><label>${t("f_src")}</label><input id="tsrc" list="srcList" placeholder="${t("src_ph")}" autocomplete="off"><datalist id="srcList"></datalist></div></div>
   <div class="grid" id="tcards"></div><div id="tlist"></div><div class="pager" id="tpager"></div>`;
   if(isMgr){ const sel=$("#tcsc"); (await cscOptions()).forEach(([id,n])=>sel.insertAdjacentHTML("beforeend",`<option value="${id}">${esc(n)}</option>`)); sel.onchange=()=>loadTasks(0); }
+  fillSources(); const ts=$("#tsrc"); ts.addEventListener("change",()=>loadTasks(0)); ts.addEventListener("keydown",e=>{ if(e.key==="Enter") loadTasks(0); }); ts.addEventListener("input",()=>{ if(!ts.value) loadTasks(0); });
   loadTasks(0);
 }
+function srcQ(q,src){
+  if(src==="urap") return q.eq("src_cat","URAP");
+  if(src){ const v=src.replace(/[,()*"]/g," ").trim(); if(!v) return q;
+    const exact=(SRC_OPTS||[]).some(r=>r.value===v);
+    return exact ? q.eq("src_cat", v) : q.ilike("src_cat", "%"+v+"%"); }
+  return q;
+}
+const srcVal = v => !v ? undefined : (v===t("urap_all")||/^⭐/.test(v) ? "urap" : v);
 async function loadTasks(page){
   const csc = ME.role==="manager" ? $("#tcsc")?.value : null;
   let q = sb.from("lead_state").select("*",{count:"exact"}).eq("in_queue",true).not("assignee_id","is",null).lt("priority",9).order("priority").order("next_due_at").range(page*30, page*30+29);
-  if(csc) q=q.eq("assignee_id", csc);
-  const cq = async p => { let x=sb.from("lead_state").select("id",{count:"exact",head:true}).eq("in_queue",true).not("assignee_id","is",null).eq("priority",p); if(csc) x=x.eq("assignee_id",csc); return (await x).count||0; };
+  const src = srcVal($("#tsrc")?.value.trim());
+  if(csc) q=q.eq("assignee_id", csc); q=srcQ(q,src);
+  const cq = async p => { let x=sb.from("lead_state").select("id",{count:"exact",head:true}).eq("in_queue",true).not("assignee_id","is",null).eq("priority",p); if(csc) x=x.eq("assignee_id",csc); x=srcQ(x,src); return (await x).count||0; };
   const [{ data, count }, c1,c2,c3,c4,c5] = await Promise.all([q, cq(1),cq(2),cq(3),cq(4),cq(5)]);
   const cards=[[1,"k1","wait",c1],[2,"k2","hot",c2],[3,"k3","bad",c3],[4,"k4","warm",c4],[5,"k5","cold",c5]];
   $("#tcards").innerHTML = cards.map(c=>`<div class="card ${c[2]}" data-p="${c[0]}"><div class="lbl">${c[0]}. ${t(c[1])}</div><div class="num">${c[3].toLocaleString()}</div></div>`).join("");
-  $("#tcards").onclick = e=>{ const el=e.target.closest(".card"); if(!el) return; const f={in_queue:true, owned:true, priority:Number(el.dataset.p)}; if(csc) f.assignee_id=Number(csc); openList(t("p"+el.dataset.p), f); };
+  $("#tcards").onclick = e=>{ const el=e.target.closest(".card"); if(!el) return; const f={in_queue:true, owned:true, priority:Number(el.dataset.p)}; if(csc) f.assignee_id=Number(csc); if(src) f.src=src; openList(t("p"+el.dataset.p), f); };
   const H=hidGet(); const shown=(data||[]).filter(r=>!H[r.id]);
   $("#tlist").innerHTML = shown.length ? shown.map(taskCard).join("") : `<div class="empty">${t("none_due")}</div>`;
   pager($("#tpager"), page, count||0, 30, p=>loadTasks(p));
@@ -475,10 +485,7 @@ function applyFilters(q,f){
   if(f.neglected){ const x=new Date(Date.now()-14*864e5).toISOString(); q=q.neq("temperature","COLD").or(`last_human_followup_at.lt.${x},and(last_human_followup_at.is.null,created_at.lt.${x})`); }
   if(f.q) q=q.ilike("name","%"+f.q+"%");
   if(f.ad) q=q.ilike("ads_name","%"+f.ad+"%");
-  if(f.src==="urap") q=q.eq("src_cat","URAP");
-  else if(f.src){ const v=f.src.replace(/[,()*"]/g," ").trim();
-    const exact=(SRC_OPTS||[]).some(r=>r.value===v);
-    q = exact ? q.eq("src_cat", v) : q.ilike("src_cat", "%"+v+"%"); }
+  q=srcQ(q,f.src);
 
   if(f.tag) q=q.contains("tags",[f.tag]);
   const d=(x,end)=>new Date(x+(end?"T23:59:59+08:00":"T00:00:00+08:00")).toISOString();
