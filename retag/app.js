@@ -606,8 +606,9 @@ async function viewDashboard() {
         <td data-l="Reviewed By">${esc(r.reviewed_by_name || '—')}</td>
         <td data-l="Review Date" class="nowrap">${fmtDT(r.reviewed_at) || '—'}</td>
         <td data-l="Remarks" class="reason" title="${esc(r.latest_remark)}">${esc(r.latest_remark || '—')}</td>
-        <td data-l=""><a class="btn small ${r.approval_status === 'pending' ? 'primary' : ''}" href="#/request/${r.id}">View Details</a></td>
+        <td data-l=""><button type="button" class="btn small ${r.approval_status === 'pending' ? 'primary' : ''} rv" data-id="${r.id}">Review</button></td>
       </tr>`).join('')}</tbody></table>` : '<div class="empty">No requests match these filters.</div>';
+    $('tbl').querySelectorAll('.rv').forEach((b) => { b.onclick = () => openReview(b.dataset.id); });
   };
   const bind = (id, key, ev = 'change') => { $(id).addEventListener(ev, () => { f[key] = $(id).value; draw(); syncCards(); }); };
   const syncCards = () => main.querySelectorAll('.sum button').forEach((b) => b.classList.toggle('on', b.dataset.s === f.status));
@@ -732,4 +733,92 @@ function showSecret(name, isCsc, secret) {
     <div class="row" style="justify-content:flex-end"><button class="btn primary" id="sx">Done</button></div></div>`;
   document.body.appendChild(ov);
   ov.querySelector('#sx').onclick = () => { ov.remove(); viewUsers(); };
+}
+
+// ---------------------------------------------------------------- review side panel (on the dashboard)
+async function openReview(id) {
+  document.querySelector('.panel-wrap')?.remove();
+  const wrap = document.createElement('div');
+  wrap.className = 'panel-wrap';
+  wrap.innerHTML = '<div class="panel"><div class="empty">Loading…</div></div>';
+  document.body.appendChild(wrap);
+  document.body.style.overflow = 'hidden';
+  const close = () => { wrap.remove(); document.body.style.overflow = ''; document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.lightbox')) close(); };
+  document.addEventListener('keydown', onKey);
+  wrap.onclick = (e) => { if (e.target === wrap) close(); };
+  const panel = wrap.querySelector('.panel');
+
+  const [{ data: r, error }, { data: files }] = await Promise.all([
+    sb.from('retag_requests').select('*').eq('id', id).maybeSingle(),
+    sb.from('evidence_files').select('*').eq('request_id', id).order('uploaded_at'),
+  ]);
+  if (error || !r) { panel.innerHTML = '<div class="notice err">Request not found.</div>'; return; }
+  const urls = {};
+  if (files?.length) {
+    const { data: signed } = await sb.storage.from('evidence').createSignedUrls(files.map((f) => f.storage_path), 600);
+    (signed || []).forEach((x) => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
+  }
+  const canDecide = state.me.can_approve && r.approval_status === 'pending';
+  const fileHTML = (files || []).map((f) => {
+    const u = urls[f.storage_path] || '';
+    const img = f.mime_type.startsWith('image/'), aud = f.mime_type.startsWith('audio/');
+    return `<div class="fitem"><div class="thumb" data-u="${esc(u)}" data-img="${img ? 1 : 0}" data-n="${esc(f.file_name)}">
+      ${img && u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<span class="ico">${fileIcon(f.mime_type)}</span>`}</div>
+      ${aud && u ? `<audio controls preload="none" src="${esc(u)}"></audio>` : ''}
+      <div class="meta">${esc(f.file_name)}<br><span class="muted">${fmtSize(f.size_bytes)} · ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">open</a>` : 'unavailable'}</span></div></div>`;
+  }).join('');
+
+  panel.innerHTML = `<div class="panel-head"><div><div class="mono" style="font-weight:700;font-size:17px">${esc(r.request_no)}</div>
+      <div class="small muted">Submitted ${fmtDT(r.submitted_at)}</div></div>
+      <div class="row">${badge(r.approval_status)}<button class="btn small ghost" id="pclose" aria-label="Close">✕</button></div></div>
+    <div class="panel-body">
+      ${r.duplicate_flag ? '<div class="notice warn small">⚠ Another request has the same contact number and show up date.</div>' : ''}
+      <dl class="kv">
+        <dt>CSC Name</dt><dd>${esc(r.csc_name)}</dd>
+        <dt>Customer Name</dt><dd>${esc(r.customer_name)}</dd>
+        <dt>Contact Number</dt><dd>${esc(r.customer_contact)}</dd>
+        <dt>Show Up Date</dt><dd>${fmtD(r.show_up_date)}</dd>
+        <dt>Show Up Outlet</dt><dd>${esc(r.outlet)}</dd>
+        <dt>Reason of Retag</dt><dd>${esc(r.reason)}</dd>
+      </dl>
+      <h2 style="margin-top:18px">Supporting Evidence <span class="small muted">(${(files || []).length})</span></h2>
+      <div class="files">${fileHTML || '<p class="muted">No files.</p>'}</div>
+    </div>
+    <div class="panel-foot">
+      ${canDecide ? `<label class="f">Remarks <span class="small muted">(required for Reject)</span></label>
+        <textarea id="prm" maxlength="3000" style="min-height:70px"></textarea><div id="perr"></div>
+        <div class="row" style="margin-top:10px"><button class="btn green" id="papp" style="flex:1">✓ Approve</button>
+        <button class="btn red" id="prej" style="flex:1">✕ Reject</button></div>`
+      : `<dl class="kv" style="grid-template-columns:110px 1fr">
+          <dt>Status</dt><dd>${badge(r.approval_status)}</dd>
+          <dt>Reviewed by</dt><dd>${esc(r.reviewed_by_name || '—')}</dd>
+          <dt>Review date</dt><dd>${fmtDT(r.reviewed_at) || '—'}</dd>
+          <dt>Remarks</dt><dd>${esc(r.latest_remark || '—')}</dd></dl>
+        ${r.approval_status === 'pending' ? '<p class="small muted" style="margin:8px 0 0">Waiting for Catherine to approve or reject.</p>' : ''}`}
+    </div>`;
+  panel.querySelector('#pclose').onclick = close;
+  panel.querySelectorAll('.thumb[data-u]').forEach((t) => {
+    t.onclick = () => { const u = t.dataset.u; if (!u) return; if (t.dataset.img === '1') lightbox(u, t.dataset.n); else window.open(u, '_blank', 'noopener'); };
+  });
+  if (!canDecide) return;
+  const decide = async (decision, btn) => {
+    const remark = panel.querySelector('#prm').value.trim();
+    const perr = panel.querySelector('#perr');
+    if (decision === 'rejected' && !remark) { perr.innerHTML = '<div class="notice err small">Please write the reason for rejecting.</div>'; return; }
+    panel.querySelectorAll('.panel-foot .btn').forEach((b) => { b.disabled = true; });
+    btn.textContent = 'Saving…';
+    const { error: e } = await sb.rpc('review_request', { p_id: r.id, p_decision: decision, p_remark: remark });
+    if (e) {
+      perr.innerHTML = `<div class="notice err small">${esc(errMsg(e))}</div>`;
+      panel.querySelectorAll('.panel-foot .btn').forEach((b) => { b.disabled = false; });
+      btn.textContent = decision === 'approved' ? '✓ Approve' : '✕ Reject';
+      return;
+    }
+    toast(`${r.request_no} ${decision === 'approved' ? 'approved' : 'rejected'}`);
+    close();
+    viewDashboard();
+  };
+  panel.querySelector('#papp').onclick = (e) => decide('approved', e.currentTarget);
+  panel.querySelector('#prej').onclick = (e) => decide('rejected', e.currentTarget);
 }
