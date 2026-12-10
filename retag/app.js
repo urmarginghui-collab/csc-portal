@@ -1,0 +1,735 @@
+// UR KLINIK | CSC Retag Portal — front end (no build step needed)
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+});
+
+// ---------------------------------------------------------------- constants
+const OUTLETS = ['GL', 'KW', 'BM', 'RU', 'CL', 'SS2', 'PC', 'MA', 'SU'];
+const CATS = [
+  { key: 'lead_followup', label: 'A. Lead Follow-up Status', tag: 'Required', req: true,
+    hint: 'Screenshot showing call or WhatsApp follow-up history. Communication dates must be clearly visible.' },
+  { key: 'appointment', label: 'B. Appointment-Making Evidence', tag: 'Required', req: true,
+    hint: 'WhatsApp screenshots showing appointment arrangements or confirmation. Appointment-making dates must be clearly visible.' },
+  { key: 'reminder', label: 'C. Appointment Reminder', tag: 'If applicable', req: false,
+    hint: 'WhatsApp screenshots showing appointment reminders with dates.' },
+  { key: 'other', label: 'D. Other Supporting Evidence', tag: 'Optional', req: false,
+    hint: 'Additional screenshots, voice messages or other relevant supporting documents.' },
+];
+const CAT_LABEL = Object.fromEntries(CATS.map((c) => [c.key, c.label]));
+const EXT_MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav' };
+const ACCEPT = Object.keys(EXT_MIME).map((e) => '.' + e).join(',');
+const MAX_FILE = 25 * 1024 * 1024;
+const STATUS = {
+  pending: 'Pending Approval', approved: 'Approved', rejected: 'Rejected', need_info: 'Need More Info',
+};
+const COMPLETION = { not_completed: 'Not Completed', completed: 'Completed' };
+const PROOF_TEXT = 'Please provide proof of communication for appointment-making efforts, including lead follow-up status, call or WhatsApp communication dates, WhatsApp appointment confirmation or reminder with dates clearly shown, and other relevant supporting evidence, including voice messages where applicable.';
+
+const state = { session: null, me: null, booted: false, dash: null };
+const $app = document.getElementById('app');
+
+// ---------------------------------------------------------------- helpers
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const isManager = () => ['admin', 'approver'].includes(state.me?.role);
+const isAdmin = () => state.me?.role === 'admin';
+const tz = 'Asia/Kuala_Lumpur';
+const fmtDT = (s) => s ? new Date(s).toLocaleString('en-GB', { timeZone: tz, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const fmtD = (s) => {
+  if (!s) return '';
+  const d = s.length === 10 ? new Date(s + 'T00:00:00+08:00') : new Date(s);
+  return d.toLocaleDateString('en-GB', { timeZone: tz, day: '2-digit', month: 'short', year: 'numeric' });
+};
+const myDate = (s) => s ? new Date(s).toLocaleDateString('en-CA', { timeZone: tz }) : ''; // YYYY-MM-DD in MY time
+const badge = (st) => `<span class="badge st-${esc(st)}">${esc(STATUS[st] || st)}</span>`;
+const cbadge = (st) => `<span class="badge cp-${esc(st)}">${esc(COMPLETION[st] || st)}</span>`;
+const extOf = (n) => (n.split('.').pop() || '').toLowerCase();
+const fmtSize = (b) => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const normContact = (p) => {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.startsWith('60')) d = '0' + d.slice(2); else if (d && !d.startsWith('0')) d = '0' + d;
+  return d;
+};
+function toast(msg, isErr = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast' + (isErr ? ' err' : ''); t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, isErr ? 6000 : 3000);
+}
+function errMsg(e) {
+  const m = e?.message || String(e);
+  if (/Database error saving new user|not authorized/i.test(m)) return 'This email is not authorized. Please contact the admin.';
+  return m.replace(/^.*?ERROR:\s*/, '');
+}
+function fileIcon(mime) { return mime.startsWith('audio/') ? '🎙️' : mime === 'application/pdf' ? '📄' : '🖼️'; }
+
+// ---------------------------------------------------------------- auth / boot
+sb.auth.onAuthStateChange((event, session) => {
+  // never await Supabase calls directly inside this callback
+  setTimeout(() => {
+    if (session && !state.booted) boot(session);
+    else if (!session) { state.session = null; state.me = null; state.booted = false; renderLogin(); }
+  }, 0);
+});
+
+async function boot(session) {
+  state.booted = true;
+  state.session = session;
+  const email = (session.user.email || '').toLowerCase();
+  const { data, error } = await sb.from('app_users').select('*').eq('email', email).maybeSingle();
+  if (error || !data || !data.active) {
+    $app.innerHTML = `<div class="login"><div class="card"><div class="brand"><span class="bar"></span>UR KLINIK <small>| CSC Retag Portal</small></div>
+      <div class="notice err">Your account (${esc(email)}) does not have access to this portal. Please contact the admin.</div>
+      <button class="btn" id="lo">Log out</button></div></div>`;
+    document.getElementById('lo').onclick = () => sb.auth.signOut();
+    return;
+  }
+  state.me = data;
+  if (!location.hash || location.hash === '#/' || location.hash === '#') {
+    location.hash = isManager() ? '#/dashboard' : '#/new';
+  } else route();
+}
+
+function renderLogin() {
+  $app.innerHTML = `<div class="login"><div class="card">
+    <div class="brand"><span class="bar"></span>UR KLINIK <small>| CSC Retag Portal</small></div>
+    <p class="muted small">Log in with your work email. We'll email you a one-time login code.</p>
+    <form id="f1"><label class="f">Email</label>
+      <input type="email" id="em" required autocomplete="email" placeholder="you@example.com">
+      <div style="height:12px"></div><button class="btn primary block" id="b1">Send login code</button></form>
+    <form id="f2" hidden><div class="notice info small" id="sentto"></div>
+      <label class="f">Login code</label>
+      <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code">
+      <div style="height:12px"></div><button class="btn primary block" id="b2">Log in</button>
+      <p class="small muted">You can also tap the login link in the email.
+      <a href="#" id="back">Use a different email</a></p></form>
+    <div id="lerr"></div></div></div>`;
+  const f1 = document.getElementById('f1'), f2 = document.getElementById('f2'), lerr = document.getElementById('lerr');
+  let email = '';
+  f1.onsubmit = async (e) => {
+    e.preventDefault(); lerr.innerHTML = '';
+    email = document.getElementById('em').value.trim().toLowerCase();
+    const b = document.getElementById('b1'); b.disabled = true; b.textContent = 'Sending…';
+    const { error } = await sb.auth.signInWithOtp({ email,
+      options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
+    b.disabled = false; b.textContent = 'Send login code';
+    if (error) { lerr.innerHTML = `<div class="notice err">${esc(errMsg(error))}</div>`; return; }
+    f1.hidden = true; f2.hidden = false;
+    document.getElementById('sentto').textContent = `A login code was sent to ${email}. Check your inbox (and spam folder).`;
+    document.getElementById('code').focus();
+  };
+  f2.onsubmit = async (e) => {
+    e.preventDefault(); lerr.innerHTML = '';
+    const token = document.getElementById('code').value.trim();
+    const b = document.getElementById('b2'); b.disabled = true;
+    const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
+    b.disabled = false;
+    if (error) lerr.innerHTML = `<div class="notice err">${esc(errMsg(error))}</div>`;
+  };
+  document.getElementById('back').onclick = (e) => { e.preventDefault(); f2.hidden = true; f1.hidden = false; };
+}
+
+// ---------------------------------------------------------------- layout / router
+function shell(active, inner, narrow = false) {
+  const links = isManager()
+    ? [['#/dashboard', 'Dashboard', 'dashboard']].concat(isAdmin() ? [['#/users', 'User Access', 'users']] : [])
+    : [['#/new', 'New Retag Request', 'new'], ['#/mine', 'My Submissions', 'mine']];
+  $app.innerHTML = `<header class="topbar"><div class="topbar-in">
+    <div class="brand"><span class="bar"></span>UR KLINIK <small>| CSC Retag Portal</small></div>
+    <nav class="nav">${links.map(([h, l, k]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${l}</a>`).join('')}</nav>
+    <div class="who"><span><b>${esc(state.me.full_name)}</b> · ${esc(roleName(state.me.role))}</span>
+    <button class="btn small ghost" id="logout">Log out</button></div></div></header>
+    <main class="page ${narrow ? 'narrow' : ''}" id="main">${inner}</main>`;
+  document.getElementById('logout').onclick = () => sb.auth.signOut();
+  return document.getElementById('main');
+}
+const roleName = (r) => ({ csc: 'CSC', admin: 'Admin', approver: 'Approver' }[r] || r);
+
+window.addEventListener('hashchange', () => { if (state.me) route(); });
+function route() {
+  const h = location.hash.replace(/^#/, '');
+  const m = h.match(/^\/request\/([0-9a-f-]{36})$/i);
+  if (m) return viewRequest(m[1]);
+  if (isManager()) {
+    if (h === '/users' && isAdmin()) return viewUsers();
+    return viewDashboard();
+  }
+  if (h === '/mine') return viewMine();
+  return viewNew();
+}
+
+// ---------------------------------------------------------------- file picker
+function filePicker(container, cats, store) {
+  container.innerHTML = cats.map((c) => `<div class="upsec" data-cat="${c.key}">
+    <h3>${esc(c.label)} <span class="tag ${c.req ? 'req' : ''}">${esc(c.tag)}</span></h3>
+    <div class="hint">${esc(c.hint)}</div>
+    <label class="btn small pick">＋ Add files<input type="file" multiple accept="${ACCEPT}"></label>
+    <div class="files"></div></div>`).join('');
+  cats.forEach((c) => {
+    store[c.key] = store[c.key] || [];
+    const sec = container.querySelector(`[data-cat="${c.key}"]`);
+    const inp = sec.querySelector('input[type=file]');
+    inp.onchange = () => {
+      for (const file of inp.files) {
+        const ext = extOf(file.name);
+        if (!EXT_MIME[ext]) { toast(`${file.name}: file type not allowed`, true); continue; }
+        if (file.size > MAX_FILE) { toast(`${file.name}: file is larger than 25 MB`, true); continue; }
+        if (file.size === 0) { toast(`${file.name}: file is empty`, true); continue; }
+        store[c.key].push({ id: uuid(), file, ext, mime: EXT_MIME[ext], url: URL.createObjectURL(file), progress: 0 });
+      }
+      inp.value = '';
+      drawFiles(sec, store[c.key]);
+    };
+    drawFiles(sec, store[c.key]);
+  });
+}
+function drawFiles(sec, list) {
+  const box = sec.querySelector('.files');
+  box.innerHTML = list.map((f) => `<div class="fitem" data-id="${f.id}">
+    <div class="thumb">${f.mime.startsWith('image/') ? `<img src="${f.url}" alt="">` : `<span class="ico">${fileIcon(f.mime)}</span>`}</div>
+    ${f.mime.startsWith('audio/') ? `<audio controls preload="none" src="${f.url}"></audio>` : ''}
+    <div class="meta">${esc(f.file.name)}<br><span class="muted">${fmtSize(f.file.size)}</span></div>
+    <div class="prog"><i style="width:${Math.round(f.progress * 100)}%"></i></div>
+    <button type="button" class="rm" title="Remove">✕</button></div>`).join('');
+  box.querySelectorAll('.fitem').forEach((el) => {
+    const f = list.find((x) => x.id === el.dataset.id);
+    el.querySelector('.rm').onclick = () => {
+      URL.revokeObjectURL(f.url); list.splice(list.indexOf(f), 1); drawFiles(sec, list);
+    };
+    el.querySelector('.thumb').onclick = () => {
+      if (f.mime.startsWith('image/')) lightbox(f.url, f.file.name); else window.open(f.url, '_blank');
+    };
+  });
+}
+function setLocked(container, locked) {
+  container.querySelectorAll('.rm, .pick').forEach((b) => { b.style.display = locked ? 'none' : ''; });
+}
+
+// Upload one file with real progress (XHR to Supabase Storage)
+async function uploadFile(path, f) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error('Your login has expired. Please log in again.');
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${SUPABASE_URL}/storage/v1/object/evidence/${path}`);
+    xhr.setRequestHeader('Authorization', `Bearer ${session.access_token}`);
+    xhr.setRequestHeader('apikey', SUPABASE_ANON_KEY);
+    xhr.setRequestHeader('Content-Type', f.mime);
+    xhr.setRequestHeader('x-upsert', 'false');
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      f.progress = e.loaded / e.total;
+      const bar = document.querySelector(`.fitem[data-id="${f.id}"] .prog i`);
+      if (bar) bar.style.width = Math.round(f.progress * 100) + '%';
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) { f.progress = 1; resolve(); return; }
+      let m = `Upload failed (${xhr.status})`;
+      try { m = JSON.parse(xhr.responseText).message || m; } catch { /* keep default */ }
+      reject(new Error(`${f.file.name}: ${m}`));
+    };
+    xhr.onerror = () => reject(new Error(`${f.file.name}: network error during upload`));
+    xhr.send(f.file);
+  });
+}
+async function uploadAll(store, reqId, round) {
+  const uid = state.session.user.id;
+  const out = [];
+  for (const [cat, list] of Object.entries(store)) {
+    for (const f of list) {
+      const safe = f.file.name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'file';
+      const path = `${uid}/${reqId}/r${round}/${cat}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safe}.${f.ext}`;
+      await uploadFile(path, f);
+      out.push({ category: cat, path, file_name: f.file.name, mime_type: f.mime, size_bytes: f.file.size });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- CSC: new request
+function viewNew() {
+  const me = state.me;
+  const main = shell('new', `<h1>New Retag Request</h1>
+  <form id="nf" novalidate>
+    <div class="card"><h2>CSC Information</h2><div class="grid2">
+      <div><label class="f">CSC Email <span class="req">*</span></label><input type="email" value="${esc(me.email)}" readonly></div>
+      <div><label class="f">CSC Name <span class="req">*</span></label><input type="text" value="${esc(me.full_name)}" readonly></div>
+    </div></div>
+    <div class="card"><h2>Customer &amp; Show Up Information</h2><div class="grid2">
+      <div><label class="f">Show Up Date <span class="req">*</span></label><input type="date" id="sud" required max="${myDate(new Date().toISOString())}"></div>
+      <div><label class="f">Show Up Outlet <span class="req">*</span></label><select id="out" required><option value="">Select outlet</option>${OUTLETS.map((o) => `<option>${o}</option>`).join('')}</select></div>
+      <div><label class="f">Customer Name <span class="req">*</span></label><input type="text" id="cn" required maxlength="120" autocomplete="off"></div>
+      <div><label class="f">Customer Contact Number <span class="req">*</span></label><input type="tel" id="cc" required maxlength="30" placeholder="e.g. 012-345 6789" autocomplete="off"></div>
+    </div>
+    <div id="dupw"></div>
+    <div style="margin-top:14px"><label class="f">Reason of Retag <span class="req">*</span></label><textarea id="rs" required maxlength="3000"></textarea></div></div>
+    <div class="card"><h2>Proof of Communication</h2>
+      <div class="notice info">${esc(PROOF_TEXT)}</div>
+      <p class="small muted">Allowed: JPG, JPEG, PNG, WEBP, PDF, MP3, M4A, OGG, OPUS, WAV · max 25 MB per file · multiple files per section.</p>
+      <div id="ups"></div></div>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="conf"> <span>I confirm that the information and evidence provided are true, accurate and complete to the best of my knowledge.</span></label>
+      <div id="ferr"></div>
+      <div style="height:12px"></div><button class="btn primary block" id="sb">Submit Retag Request</button>
+    </div>
+  </form>`, true);
+
+  const store = {};
+  const ups = main.querySelector('#ups');
+  filePicker(ups, CATS, store);
+  const $ = (id) => main.querySelector('#' + id);
+
+  async function dupCheck() {
+    const c = normContact($('cc').value), d = $('sud').value;
+    if (c.length < 9 || !d) { $('dupw').innerHTML = ''; return; }
+    const { data } = await sb.rpc('check_duplicate', { p_contact: c, p_show_up_date: d });
+    $('dupw').innerHTML = data ? `<div class="notice warn">⚠️ A retag request with the same contact number and show up date already exists. You can still submit — it will be flagged for management review.</div>` : '';
+  }
+  $('cc').addEventListener('blur', dupCheck);
+  $('sud').addEventListener('change', dupCheck);
+
+  $('nf').onsubmit = async (e) => {
+    e.preventDefault();
+    const errs = [];
+    const v = { d: $('sud').value, o: $('out').value, n: $('cn').value.trim(), c: $('cc').value.trim(), r: $('rs').value.trim() };
+    if (!v.d) errs.push('Show Up Date is required.');
+    if (!v.o) errs.push('Show Up Outlet is required.');
+    if (!v.n) errs.push('Customer Name is required.');
+    if (normContact(v.c).length < 9) errs.push('Customer Contact Number looks invalid.');
+    if (!v.r) errs.push('Reason of Retag is required.');
+    if (!store.lead_followup.length) errs.push('Please upload A. Lead Follow-up Status evidence.');
+    if (!store.appointment.length) errs.push('Please upload B. Appointment-Making Evidence.');
+    if (!$('conf').checked) errs.push('Please tick the confirmation checkbox.');
+    if (errs.length) { $('ferr').innerHTML = `<div class="notice err">${errs.map(esc).join('<br>')}</div>`; return; }
+    $('ferr').innerHTML = '';
+    const btn = $('sb'); btn.disabled = true; setLocked(ups, true);
+    const reqId = uuid();
+    try {
+      btn.textContent = 'Uploading files…';
+      const files = await uploadAll(store, reqId, 1);
+      btn.textContent = 'Saving request…';
+      const { data, error } = await sb.rpc('submit_retag_request', {
+        p_id: reqId, p_show_up_date: v.d, p_outlet: v.o, p_customer_name: v.n,
+        p_customer_contact: v.c, p_reason: v.r, p_files: files, p_confirmed: true,
+      });
+      if (error) throw error;
+      Object.values(store).flat().forEach((f) => URL.revokeObjectURL(f.url));
+      main.innerHTML = `<div class="card" style="text-align:center;padding:34px">
+        <div style="font-size:40px">✅</div><h1>Request submitted</h1>
+        <p>Your Retag Request ID is <b class="mono" style="font-size:18px">${esc(data.request_no)}</b></p>
+        <p>${badge('pending')}</p>
+        ${data.duplicate ? '<div class="notice warn">This request has been flagged for management review because a similar request already exists.</div>' : ''}
+        <div class="row" style="justify-content:center;margin-top:16px">
+          <a class="btn" href="#/request/${esc(data.id)}">View request</a>
+          <a class="btn primary" href="#/mine">My Submissions</a>
+          <button class="btn yellow" id="another">Submit another</button></div></div>`;
+      main.querySelector('#another').onclick = () => viewNew();
+    } catch (err) {
+      $('ferr').innerHTML = `<div class="notice err">${esc(errMsg(err))}<br><span class="small">Nothing was submitted. Please try again.</span></div>`;
+      btn.disabled = false; btn.textContent = 'Submit Retag Request'; setLocked(ups, false);
+      Object.values(store).flat().forEach((f) => { f.progress = 0; });
+      main.querySelectorAll('.prog i').forEach((i) => { i.style.width = '0'; });
+    }
+  };
+}
+
+// ---------------------------------------------------------------- CSC: my submissions
+async function fetchAll(query) {
+  const out = []; const size = 1000;
+  for (let from = 0; ; from += size) {
+    const { data, error } = await query().range(from, from + size - 1);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < size) break;
+  }
+  return out;
+}
+const LIST_COLS = 'id,request_no,submitted_at,csc_name,csc_email,customer_name,customer_contact,contact_normalized,show_up_date,outlet,reason,approval_status,reviewed_by_name,reviewed_at,latest_remark,completion_status,duplicate_flag,last_resubmitted_at';
+
+async function viewMine() {
+  const main = shell('mine', '<h1>My Submissions</h1><div class="empty">Loading…</div>');
+  try {
+    const rows = await fetchAll(() => sb.from('retag_requests').select(LIST_COLS)
+      .eq('csc_user_id', state.session.user.id).order('submitted_at', { ascending: false }));
+    const needInfo = rows.filter((r) => r.approval_status === 'need_info').length;
+    main.innerHTML = `<h1>My Submissions</h1>
+      ${needInfo ? `<div class="notice blue">You have <b>${needInfo}</b> request(s) that need more information. Open the request to upload more evidence.</div>` : ''}
+      <div class="tablewrap">${rows.length ? `<table class="t cards"><thead><tr>
+        <th>Request ID</th><th>Customer Name</th><th>Show Up Date</th><th>Outlet</th><th>Submission Date</th>
+        <th>Approval Status</th><th>Reviewer Remarks</th><th>Retag Completion</th><th></th></tr></thead><tbody>
+        ${rows.map((r) => `<tr>
+          <td data-l="Request ID" class="mono nowrap">${esc(r.request_no)}</td>
+          <td data-l="Customer">${esc(r.customer_name)}</td>
+          <td data-l="Show Up Date" class="nowrap">${fmtD(r.show_up_date)}</td>
+          <td data-l="Outlet">${esc(r.outlet)}</td>
+          <td data-l="Submitted" class="nowrap">${fmtDT(r.submitted_at)}</td>
+          <td data-l="Status">${badge(r.approval_status)}</td>
+          <td data-l="Remarks" class="reason" title="${esc(r.latest_remark)}">${esc(r.latest_remark || '—')}</td>
+          <td data-l="Completion">${cbadge(r.completion_status)}</td>
+          <td data-l=""><a class="btn small ${r.approval_status === 'need_info' ? 'blue' : ''}" href="#/request/${r.id}">${r.approval_status === 'need_info' ? 'Add info' : 'View'}</a></td>
+        </tr>`).join('')}</tbody></table>` : '<div class="empty">No submissions yet. <a href="#/new">Submit your first retag request</a>.</div>'}</div>`;
+  } catch (e) { main.innerHTML = `<div class="notice err">${esc(errMsg(e))}</div>`; }
+}
+
+// ---------------------------------------------------------------- request detail (CSC + managers)
+async function viewRequest(id) {
+  const back = isManager() ? ['#/dashboard', 'dashboard'] : ['#/mine', 'mine'];
+  const main = shell(back[1], '<div class="empty">Loading…</div>');
+  const [{ data: r, error }, { data: files }, { data: events }] = await Promise.all([
+    sb.from('retag_requests').select('*').eq('id', id).maybeSingle(),
+    sb.from('evidence_files').select('*').eq('request_id', id).order('uploaded_at'),
+    sb.from('request_events').select('*').eq('request_id', id).order('created_at'),
+  ]);
+  if (error || !r) { main.innerHTML = `<div class="notice err">Request not found or you don't have access to it.</div><a class="btn" href="${back[0]}">← Back</a>`; return; }
+
+  // secure, time-limited links (10 minutes)
+  const urls = {};
+  if (files?.length) {
+    const { data: signed } = await sb.storage.from('evidence').createSignedUrls(files.map((f) => f.storage_path), 600);
+    (signed || []).forEach((s) => { if (s.signedUrl) urls[s.path] = s.signedUrl; });
+  }
+  let related = [];
+  if (isManager() && r.duplicate_flag) {
+    const { data } = await sb.from('retag_requests').select('id,request_no,csc_name,customer_name,outlet,submitted_at,approval_status')
+      .eq('contact_normalized', r.contact_normalized).eq('show_up_date', r.show_up_date).neq('id', r.id);
+    related = data || [];
+  }
+
+  const rounds = [...new Set((files || []).map((f) => f.round))].sort((a, b) => a - b);
+  const evidenceHTML = rounds.length ? rounds.map((rd) => `<div class="round-h">${rd === 1 ? 'Original submission' : `Additional evidence — round ${rd}`}</div>
+    ${CATS.map((c) => {
+      const fs = files.filter((f) => f.round === rd && f.category === c.key);
+      if (!fs.length) return '';
+      return `<div style="margin-bottom:10px"><div class="small" style="font-weight:600">${esc(c.label)}</div>
+        <div class="files">${fs.map((f) => {
+          const u = urls[f.storage_path] || '';
+          const img = f.mime_type.startsWith('image/');
+          const aud = f.mime_type.startsWith('audio/');
+          return `<div class="fitem"><div class="thumb" data-u="${esc(u)}" data-img="${img ? 1 : 0}" data-n="${esc(f.file_name)}">
+            ${img && u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<span class="ico">${fileIcon(f.mime_type)}</span>`}</div>
+            ${aud && u ? `<audio controls preload="none" src="${esc(u)}"></audio>` : ''}
+            <div class="meta">${esc(f.file_name)}<br><span class="muted">${fmtSize(f.size_bytes)} · ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">open</a>` : 'unavailable'}</span></div></div>`;
+        }).join('')}</div></div>`;
+    }).join('')}`).join('') : '<p class="muted">No files.</p>';
+
+  const evLabel = { submitted: 'Submitted', resubmitted: 'Additional information submitted', approved: 'Approved', rejected: 'Rejected',
+    need_info: 'More information requested', duplicate_flagged: 'Flagged as possible duplicate',
+    completion_completed: 'Retag marked Completed', completion_not_completed: 'Retag marked Not Completed' };
+  const timeline = `<ul class="timeline">${(events || []).map((e) => `<li class="${esc(e.event_type)} ${e.event_type === 'duplicate_flagged' ? 'dup' : ''}">
+    <b>${esc(evLabel[e.event_type] || e.event_type)}</b> <span class="muted small">by ${esc(e.actor_name)}</span>
+    <div class="when">${fmtDT(e.created_at)}${e.round > 1 ? ` · round ${e.round}` : ''}</div>
+    ${e.remark ? `<div class="rm">${esc(e.remark)}</div>` : ''}</li>`).join('')}</ul>`;
+
+  const canReview = state.me.can_approve && isManager() && ['pending', 'need_info'].includes(r.approval_status);
+  const canComplete = state.me.can_complete && isManager() && r.approval_status === 'approved';
+  const cscCanAdd = !isManager() && r.approval_status === 'need_info';
+
+  const lastAsk = [...(events || [])].reverse().find((e) => e.event_type === 'need_info');
+
+  main.innerHTML = `<div class="row" style="margin-bottom:8px"><a class="btn small ghost" href="${back[0]}">← Back</a></div>
+  <div class="row"><h1 style="margin:0;font-size:22px" class="mono">${esc(r.request_no)}</h1>${badge(r.approval_status)} ${cbadge(r.completion_status)}
+    ${r.duplicate_flag && isManager() ? '<span class="badge flag">⚠ Possible duplicate</span>' : ''}</div>
+  <p class="muted small">Submitted ${fmtDT(r.submitted_at)}${r.last_resubmitted_at ? ` · Last resubmitted ${fmtDT(r.last_resubmitted_at)}` : ''}</p>
+  <div class="detail"><div>
+    ${cscCanAdd ? `<div class="notice blue"><b>More information requested:</b><br>${esc(lastAsk?.remark || r.latest_remark || '')}</div>
+      <div class="card" id="addinfo"><h2>Provide Additional Information</h2>
+        <label class="f">Clarification</label><textarea id="note" maxlength="3000" placeholder="Explain what you are adding…"></textarea>
+        <div style="height:10px"></div><div id="ups2"></div><div id="aerr"></div>
+        <button class="btn primary block" id="resub">Submit Additional Information</button></div>` : ''}
+    ${r.approval_status === 'rejected' && !isManager() ? `<div class="notice err"><b>Rejection reason:</b><br>${esc(r.latest_remark || '')}</div>` : ''}
+    ${related.length ? `<div class="card" style="border-color:#f1df8a"><h2>⚠ Related requests (same contact &amp; show up date)</h2>
+      <div class="tablewrap"><table class="t"><thead><tr><th>Request ID</th><th>CSC</th><th>Customer</th><th>Outlet</th><th>Submitted</th><th>Status</th></tr></thead><tbody>
+      ${related.map((x) => `<tr><td class="mono"><a href="#/request/${x.id}">${esc(x.request_no)}</a></td><td>${esc(x.csc_name)}</td><td>${esc(x.customer_name)}</td><td>${esc(x.outlet)}</td><td class="nowrap">${fmtDT(x.submitted_at)}</td><td>${badge(x.approval_status)}</td></tr>`).join('')}
+      </tbody></table></div></div>` : ''}
+    <div class="card"><h2>CSC Information</h2><dl class="kv"><dt>CSC Name</dt><dd>${esc(r.csc_name)}</dd><dt>CSC Email</dt><dd>${esc(r.csc_email)}</dd></dl></div>
+    <div class="card"><h2>Customer &amp; Show Up Information</h2><dl class="kv">
+      <dt>Customer Name</dt><dd>${esc(r.customer_name)}</dd>
+      <dt>Contact Number</dt><dd>${esc(r.customer_contact)}</dd>
+      <dt>Show Up Date</dt><dd>${fmtD(r.show_up_date)}</dd>
+      <dt>Show Up Outlet</dt><dd>${esc(r.outlet)}</dd>
+      <dt>Reason of Retag</dt><dd>${esc(r.reason)}</dd></dl></div>
+    <div class="card"><h2>Supporting Evidence</h2><p class="small muted" style="margin-top:-6px">Tap an image to enlarge. Secure links expire after 10 minutes — refresh the page if a file stops loading.</p>${evidenceHTML}</div>
+  </div><div>
+    ${canReview || canComplete ? `<div class="card actions"><h2>Actions</h2>
+      ${canReview ? `<button class="btn green" data-act="approved">✓ Approve</button>
+        <button class="btn red" data-act="rejected">✕ Reject</button>
+        <button class="btn blue" data-act="need_info">? Request More Info</button>` : ''}
+      ${canComplete ? `<div class="small muted" style="margin:8px 0 6px">Retag Completion Status</div>
+        ${r.completion_status === 'completed'
+          ? `<button class="btn" data-comp="not_completed">Mark as Not Completed</button>`
+          : `<button class="btn yellow" data-comp="completed">Mark Retag Completed</button>`}` : ''}
+    </div>` : ''}
+    <div class="card"><h2>Review</h2><dl class="kv" style="grid-template-columns:110px 1fr">
+      <dt>Status</dt><dd>${badge(r.approval_status)}</dd>
+      <dt>Reviewed by</dt><dd>${esc(r.reviewed_by_name || '—')}</dd>
+      <dt>Review date</dt><dd>${fmtDT(r.reviewed_at) || '—'}</dd>
+      <dt>Completion</dt><dd>${cbadge(r.completion_status)}${r.completed_at ? `<br><span class="small muted">${esc(r.completed_by_name)} · ${fmtDT(r.completed_at)}</span>` : ''}</dd></dl></div>
+    <div class="card"><h2>Timeline &amp; Remarks</h2>${timeline}</div>
+  </div></div>`;
+
+  main.querySelectorAll('.thumb[data-u]').forEach((t) => {
+    t.onclick = () => { const u = t.dataset.u; if (!u) return; if (t.dataset.img === '1') lightbox(u, t.dataset.n); else window.open(u, '_blank', 'noopener'); };
+  });
+
+  main.querySelectorAll('[data-act]').forEach((b) => {
+    b.onclick = () => reviewDialog(r, b.dataset.act);
+  });
+  main.querySelectorAll('[data-comp]').forEach((b) => {
+    b.onclick = () => confirmDialog({
+      title: b.dataset.comp === 'completed' ? 'Mark retag as Completed?' : 'Mark retag as Not Completed?',
+      body: `Request ${r.request_no}`, okText: 'Confirm', okClass: 'primary',
+      onOk: async () => {
+        const { error } = await sb.rpc('set_completion', { p_id: r.id, p_status: b.dataset.comp });
+        if (error) throw error;
+        toast('Completion status updated'); viewRequest(r.id);
+      },
+    });
+  });
+
+  if (cscCanAdd) {
+    const store = {};
+    const ups2 = main.querySelector('#ups2');
+    filePicker(ups2, CATS.map((c) => ({ ...c, req: false, tag: 'Optional' })), store);
+    main.querySelector('#resub').onclick = async () => {
+      const note = main.querySelector('#note').value.trim();
+      const count = Object.values(store).flat().length;
+      const aerr = main.querySelector('#aerr');
+      if (!note && !count) { aerr.innerHTML = '<div class="notice err">Please add a clarification or upload at least one file.</div>'; return; }
+      const btn = main.querySelector('#resub'); btn.disabled = true; setLocked(ups2, true); aerr.innerHTML = '';
+      try {
+        btn.textContent = 'Uploading…';
+        const filesMeta = await uploadAll(store, r.id, r.round + 1);
+        btn.textContent = 'Saving…';
+        const { error: e2 } = await sb.rpc('resubmit_more_info', { p_id: r.id, p_note: note, p_files: filesMeta });
+        if (e2) throw e2;
+        toast('Additional information submitted — request is back to Pending Approval');
+        viewRequest(r.id);
+      } catch (err) {
+        aerr.innerHTML = `<div class="notice err">${esc(errMsg(err))}</div>`;
+        btn.disabled = false; btn.textContent = 'Submit Additional Information'; setLocked(ups2, false);
+      }
+    };
+  }
+}
+
+function reviewDialog(r, act) {
+  const cfg = {
+    approved: { title: 'Approve this retag request?', ok: 'Approve', cls: 'green', label: 'Remarks (optional)', req: false },
+    rejected: { title: 'Reject this retag request?', ok: 'Reject', cls: 'red', label: 'Rejection reason (required)', req: true },
+    need_info: { title: 'Request more information', ok: 'Send request', cls: 'blue', label: 'What information or evidence is missing? (required)', req: true },
+  }[act];
+  confirmDialog({
+    title: cfg.title, body: `Request ${r.request_no} · ${r.csc_name}`, okText: cfg.ok, okClass: cfg.cls,
+    textarea: { label: cfg.label, required: cfg.req },
+    onOk: async (remark) => {
+      const { error } = await sb.rpc('review_request', { p_id: r.id, p_decision: act, p_remark: remark });
+      if (error) throw error;
+      toast(`${STATUS[act]} — the CSC will be notified`);
+      viewRequest(r.id);
+    },
+  });
+}
+
+function confirmDialog({ title, body, okText, okClass, textarea, onOk }) {
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h2>${esc(title)}</h2><p class="muted small">${esc(body)}</p>
+    ${textarea ? `<label class="f">${esc(textarea.label)}</label><textarea id="dlg-t" maxlength="3000"></textarea>` : ''}
+    <div id="dlg-e"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" id="dlg-c">Cancel</button>
+    <button class="btn ${okClass}" id="dlg-ok">${esc(okText)}</button></div></div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.querySelector('#dlg-c').onclick = close;
+  ov.onclick = (e) => { if (e.target === ov) close(); };
+  ov.querySelector('#dlg-ok').onclick = async () => {
+    const t = textarea ? ov.querySelector('#dlg-t').value.trim() : '';
+    if (textarea?.required && !t) { ov.querySelector('#dlg-e').innerHTML = '<div class="notice err">This field is required.</div>'; return; }
+    const b = ov.querySelector('#dlg-ok'); b.disabled = true;
+    try { await onOk(t); close(); } catch (e) {
+      ov.querySelector('#dlg-e').innerHTML = `<div class="notice err">${esc(errMsg(e))}</div>`; b.disabled = false;
+    }
+  };
+  if (textarea) ov.querySelector('#dlg-t').focus();
+}
+
+function lightbox(url, name) {
+  const ov = document.createElement('div');
+  ov.className = 'overlay lightbox';
+  ov.innerHTML = `<img src="${esc(url)}" alt=""><button class="x" aria-label="Close">✕</button><div class="cap">${esc(name || '')}</div>`;
+  document.body.appendChild(ov);
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  ov.onclick = (e) => { if (e.target.tagName !== 'IMG') close(); };
+}
+
+// ---------------------------------------------------------------- manager dashboard
+async function viewDashboard() {
+  const main = shell('dashboard', '<div class="empty">Loading…</div>');
+  let rows;
+  try {
+    rows = await fetchAll(() => sb.from('retag_requests').select(LIST_COLS).order('submitted_at', { ascending: false }));
+  } catch (e) { main.innerHTML = `<div class="notice err">${esc(errMsg(e))}</div>`; return; }
+
+  const f = state.dash || { q: '', csc: '', outlet: '', status: '', comp: '', sFrom: '', sTo: '', bFrom: '', bTo: '' };
+  state.dash = f;
+  const cscs = [...new Set(rows.map((r) => r.csc_name))].sort();
+  const count = (st) => rows.filter((r) => r.approval_status === st).length;
+
+  main.innerHTML = `<div class="row"><h1 style="margin:0">Retag Requests</h1><span class="spacer"></span>
+    <button class="btn small" id="refresh">↻ Refresh</button><button class="btn small primary" id="csv">⬇ Export CSV</button></div>
+  <div style="height:14px"></div>
+  <div class="sum">
+    <button data-s="" class="${!f.status ? 'on' : ''}"><div class="n">${rows.length}</div><div class="l">Total Requests</div></button>
+    <button data-s="pending" class="pend ${f.status === 'pending' ? 'on' : ''}"><div class="n">${count('pending')}</div><div class="l">Pending Approval</div></button>
+    <button data-s="approved" class="appr ${f.status === 'approved' ? 'on' : ''}"><div class="n">${count('approved')}</div><div class="l">Approved</div></button>
+    <button data-s="rejected" class="rej ${f.status === 'rejected' ? 'on' : ''}"><div class="n">${count('rejected')}</div><div class="l">Rejected</div></button>
+    <button data-s="need_info" class="info ${f.status === 'need_info' ? 'on' : ''}"><div class="n">${count('need_info')}</div><div class="l">Need More Info</div></button>
+  </div>
+  <div class="card" style="padding:14px">
+    <div class="filters">
+      <div><label>Search</label><input type="search" id="q" placeholder="Customer name, contact or Request ID" value="${esc(f.q)}"></div>
+      <div><label>CSC Name</label><select id="fcsc"><option value="">All CSCs</option>${cscs.map((c) => `<option ${c === f.csc ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div><label>Outlet</label><select id="fout"><option value="">All outlets</option>${OUTLETS.map((o) => `<option ${o === f.outlet ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div><label>Approval Status</label><select id="fst"><option value="">All</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label>Retag Completion</label><select id="fcp"><option value="">All</option>${Object.entries(COMPLETION).map(([k, v]) => `<option value="${k}" ${k === f.comp ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    </div>
+    <div class="filters" style="grid-template-columns:1fr 1fr auto;margin:0">
+      <div><label>Show Up Date</label><div class="dr"><input type="date" id="sF" value="${f.sFrom}"><span>to</span><input type="date" id="sT" value="${f.sTo}"></div></div>
+      <div><label>Submission Date</label><div class="dr"><input type="date" id="bF" value="${f.bFrom}"><span>to</span><input type="date" id="bT" value="${f.bTo}"></div></div>
+      <div style="align-self:end"><button class="btn small ghost" id="clr">Clear filters</button></div>
+    </div>
+  </div>
+  <div class="small muted" id="cnt" style="margin-bottom:6px"></div>
+  <div class="tablewrap" id="tbl"></div>`;
+
+  const $ = (id) => main.querySelector('#' + id);
+  const filtered = () => {
+    const q = f.q.trim().toLowerCase();
+    const qd = /^[\d\s+()-]{4,}$/.test(q) ? normContact(q).replace(/^0/, '') : '';
+    return rows.filter((r) => {
+      if (q && !(r.customer_name.toLowerCase().includes(q) || r.request_no.toLowerCase().includes(q)
+        || r.customer_contact.toLowerCase().includes(q) || (qd && r.contact_normalized.includes(qd)))) return false;
+      if (f.csc && r.csc_name !== f.csc) return false;
+      if (f.outlet && r.outlet !== f.outlet) return false;
+      if (f.status && r.approval_status !== f.status) return false;
+      if (f.comp && r.completion_status !== f.comp) return false;
+      if (f.sFrom && r.show_up_date < f.sFrom) return false;
+      if (f.sTo && r.show_up_date > f.sTo) return false;
+      const sd = myDate(r.submitted_at);
+      if (f.bFrom && sd < f.bFrom) return false;
+      if (f.bTo && sd > f.bTo) return false;
+      return true;
+    }).sort((a, b) => (a.approval_status === 'pending' ? 0 : 1) - (b.approval_status === 'pending' ? 0 : 1)
+      || (b.submitted_at > a.submitted_at ? 1 : -1));
+  };
+  const draw = () => {
+    const list = filtered();
+    $('cnt').textContent = `Showing ${list.length} of ${rows.length} requests · pending first, then latest submissions`;
+    $('tbl').innerHTML = list.length ? `<table class="t cards"><thead><tr>
+      <th>Request ID</th><th>Submitted</th><th>CSC Name</th><th>Customer Name</th><th>Customer Contact</th><th>Show Up Date</th>
+      <th>Outlet</th><th>Reason of Retag</th><th>Approval Status</th><th>Reviewed By</th><th>Review Date</th><th>Retag Completion</th><th>Action</th></tr></thead><tbody>
+      ${list.map((r) => `<tr>
+        <td data-l="Request ID" class="mono nowrap">${esc(r.request_no)}${r.duplicate_flag ? ' <span class="badge flag" title="Possible duplicate">⚠</span>' : ''}</td>
+        <td data-l="Submitted" class="nowrap">${fmtDT(r.submitted_at)}</td>
+        <td data-l="CSC">${esc(r.csc_name)}</td>
+        <td data-l="Customer">${esc(r.customer_name)}</td>
+        <td data-l="Contact" class="nowrap">${esc(r.customer_contact)}</td>
+        <td data-l="Show Up Date" class="nowrap">${fmtD(r.show_up_date)}</td>
+        <td data-l="Outlet">${esc(r.outlet)}</td>
+        <td data-l="Reason" class="reason" title="${esc(r.reason)}">${esc(r.reason)}</td>
+        <td data-l="Status">${badge(r.approval_status)}</td>
+        <td data-l="Reviewed By">${esc(r.reviewed_by_name || '—')}</td>
+        <td data-l="Review Date" class="nowrap">${fmtDT(r.reviewed_at) || '—'}</td>
+        <td data-l="Completion">${cbadge(r.completion_status)}</td>
+        <td data-l=""><a class="btn small ${r.approval_status === 'pending' ? 'primary' : ''}" href="#/request/${r.id}">View Details</a></td>
+      </tr>`).join('')}</tbody></table>` : '<div class="empty">No requests match these filters.</div>';
+  };
+  const bind = (id, key, ev = 'change') => { $(id).addEventListener(ev, () => { f[key] = $(id).value; draw(); syncCards(); }); };
+  const syncCards = () => main.querySelectorAll('.sum button').forEach((b) => b.classList.toggle('on', b.dataset.s === f.status));
+  bind('q', 'q', 'input'); bind('fcsc', 'csc'); bind('fout', 'outlet'); bind('fst', 'status'); bind('fcp', 'comp');
+  bind('sF', 'sFrom'); bind('sT', 'sTo'); bind('bF', 'bFrom'); bind('bT', 'bTo');
+  main.querySelectorAll('.sum button').forEach((b) => { b.onclick = () => { f.status = b.dataset.s; $('fst').value = f.status; draw(); syncCards(); }; });
+  $('clr').onclick = () => { state.dash = null; viewDashboard(); };
+  $('refresh').onclick = () => viewDashboard();
+  $('csv').onclick = () => exportCSV(filtered());
+  draw();
+}
+
+function exportCSV(list) {
+  const cols = [
+    ['Request ID', (r) => r.request_no], ['Submission Date', (r) => fmtDT(r.submitted_at)], ['CSC Name', (r) => r.csc_name],
+    ['CSC Email', (r) => r.csc_email], ['Customer Name', (r) => r.customer_name], ['Customer Contact', (r) => r.customer_contact],
+    ['Show Up Date', (r) => r.show_up_date], ['Show Up Outlet', (r) => r.outlet], ['Reason of Retag', (r) => r.reason],
+    ['Approval Status', (r) => STATUS[r.approval_status]], ['Reviewed By', (r) => r.reviewed_by_name], ['Review Date', (r) => fmtDT(r.reviewed_at)],
+    ['Latest Reviewer Remark', (r) => r.latest_remark], ['Retag Completion Status', (r) => COMPLETION[r.completion_status]],
+    ['Possible Duplicate', (r) => (r.duplicate_flag ? 'Yes' : 'No')], ['Last Resubmitted', (r) => fmtDT(r.last_resubmitted_at)],
+  ];
+  const cell = (v) => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // stop spreadsheet formula injection
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+  const csv = '﻿' + [cols.map((c) => cell(c[0])).join(','), ...list.map((r) => cols.map((c) => cell(c[1](r))).join(','))].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `retag-requests-${myDate(new Date().toISOString())}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  toast(`Exported ${list.length} records`);
+}
+
+// ---------------------------------------------------------------- admin: user access
+async function viewUsers() {
+  const main = shell('users', '<div class="empty">Loading…</div>');
+  const { data: users, error } = await sb.from('app_users').select('*').order('role').order('full_name');
+  if (error) { main.innerHTML = `<div class="notice err">${esc(errMsg(error))}</div>`; return; }
+  main.innerHTML = `<h1>User Access</h1>
+  <p class="sub">Only emails listed here (and Active) can log in. Changes take effect immediately and are recorded in the audit log.</p>
+  <div class="card"><h2>Add user</h2>
+    <div class="filters" style="grid-template-columns:2fr 2fr 1fr auto auto auto;align-items:end">
+      <div><label>Email</label><input type="email" id="ne" placeholder="name@example.com"></div>
+      <div><label>Full name</label><input type="text" id="nn"></div>
+      <div><label>Role</label><select id="nr"><option value="csc">CSC</option><option value="approver">Approver</option><option value="admin">Admin</option></select></div>
+      <label class="check small"><input type="checkbox" id="na"> Can approve</label>
+      <label class="check small"><input type="checkbox" id="nc"> Can mark completed</label>
+      <button class="btn primary" id="add">Add</button>
+    </div><div id="uerr"></div></div>
+  <div class="tablewrap"><table class="t cards"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Can approve</th><th>Can mark completed</th><th>Active</th><th>Logged in before</th><th></th></tr></thead><tbody>
+  ${users.map((u) => `<tr data-e="${esc(u.email)}">
+    <td data-l="Name"><input type="text" class="un" value="${esc(u.full_name)}"></td>
+    <td data-l="Email" class="small">${esc(u.email)}</td>
+    <td data-l="Role"><select class="ur">${['csc', 'approver', 'admin'].map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${roleName(r)}</option>`).join('')}</select></td>
+    <td data-l="Can approve"><input type="checkbox" class="ua" ${u.can_approve ? 'checked' : ''}></td>
+    <td data-l="Can complete"><input type="checkbox" class="uc" ${u.can_complete ? 'checked' : ''}></td>
+    <td data-l="Active"><input type="checkbox" class="uact" ${u.active ? 'checked' : ''} ${u.email === state.me.email ? 'disabled title="You cannot deactivate yourself"' : ''}></td>
+    <td data-l="Logged in" class="small">${u.user_id ? 'Yes' : 'Not yet'}</td>
+    <td data-l=""><button class="btn small save">Save</button></td></tr>`).join('')}
+  </tbody></table></div>
+  <p class="small muted">"Can approve" is only effective for Approver/Admin roles. "Can mark completed" controls who can update Retag Completion Status.</p>`;
+
+  main.querySelector('#add').onclick = async () => {
+    const email = main.querySelector('#ne').value.trim().toLowerCase();
+    const full_name = main.querySelector('#nn').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !full_name) {
+      main.querySelector('#uerr').innerHTML = '<div class="notice err">Please enter a valid email and full name.</div>'; return;
+    }
+    const { error: e } = await sb.from('app_users').insert({ email, full_name, role: main.querySelector('#nr').value,
+      can_approve: main.querySelector('#na').checked, can_complete: main.querySelector('#nc').checked });
+    if (e) { main.querySelector('#uerr').innerHTML = `<div class="notice err">${esc(/duplicate/i.test(e.message) ? 'This email already exists.' : errMsg(e))}</div>`; return; }
+    toast('User added — they can now log in with this email'); viewUsers();
+  };
+  main.querySelectorAll('tr[data-e]').forEach((tr) => {
+    tr.querySelector('.save').onclick = async () => {
+      const upd = { full_name: tr.querySelector('.un').value.trim(), role: tr.querySelector('.ur').value,
+        can_approve: tr.querySelector('.ua').checked, can_complete: tr.querySelector('.uc').checked, active: tr.querySelector('.uact').checked };
+      if (tr.dataset.e === state.me.email && upd.role !== 'admin') { toast('You cannot remove your own admin role', true); return; }
+      const { error: e } = await sb.from('app_users').update(upd).eq('email', tr.dataset.e);
+      if (e) toast(errMsg(e), true); else { toast('Saved'); viewUsers(); }
+    };
+  });
+}
