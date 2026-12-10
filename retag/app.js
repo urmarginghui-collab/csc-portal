@@ -15,8 +15,8 @@ const CATS = [
     hint: 'WhatsApp screenshots showing appointment arrangements or confirmation. Appointment-making dates must be clearly visible.' },
   { key: 'reminder', label: 'C. Appointment Reminder', tag: 'If applicable', req: false,
     hint: 'WhatsApp screenshots showing appointment reminders with dates.' },
-  { key: 'other', label: 'D. Other Supporting Evidence', tag: 'Optional', req: false,
-    hint: 'Additional screenshots, voice messages or other relevant supporting documents.' },
+  { key: 'other', label: 'Supporting Evidence', tag: 'Required', req: true,
+    hint: 'Upload at least one file: WhatsApp / call screenshots with dates, voice messages or other documents.' },
 ];
 const CAT_LABEL = Object.fromEntries(CATS.map((c) => [c.key, c.label]));
 const EXT_MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf',
@@ -277,7 +277,7 @@ function viewNew() {
 
   const store = {};
   const ups = main.querySelector('#ups');
-  filePicker(ups, CATS, store);
+  filePicker(ups, CATS.filter((c) => c.key === 'other'), store);
   const $ = (id) => main.querySelector('#' + id);
 
   try { const last = localStorage.getItem('retag_csc_name'); if (last) $('csc').value = last; } catch { /* ignore */ }
@@ -292,8 +292,7 @@ function viewNew() {
     if (!v.n) errs.push('Customer Name is required.');
     if (normContact(v.c).length < 9) errs.push('Customer Contact Number looks invalid.');
     if (!v.r) errs.push('Reason of Retag is required.');
-    if (!store.lead_followup.length) errs.push('Please upload A. Lead Follow-up Status evidence.');
-    if (!store.appointment.length) errs.push('Please upload B. Appointment-Making Evidence.');
+    if (!Object.values(store).flat().length) errs.push('Please upload at least one supporting file.');
     if (!$('conf').checked) errs.push('Please tick the confirmation checkbox.');
     if (errs.length) { $('ferr').innerHTML = `<div class="notice err">${errs.map(esc).join('<br>')}</div>`; return; }
     $('ferr').innerHTML = '';
