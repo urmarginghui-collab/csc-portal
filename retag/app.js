@@ -350,7 +350,7 @@ async function viewRequest(id) {
   // secure, time-limited links (10 minutes)
   const urls = {};
   if (files?.length) {
-    const { data: signed } = await sb.storage.from('evidence').createSignedUrls(files.map((f) => f.storage_path), 600);
+    const { data: signed } = await sb.storage.from('evidence').createSignedUrls(files.map((f) => f.storage_path), 3600);
     (signed || []).forEach((s) => { if (s.signedUrl) urls[s.path] = s.signedUrl; });
   }
   let related = [];
@@ -370,10 +370,10 @@ async function viewRequest(id) {
           const u = urls[f.storage_path] || '';
           const img = f.mime_type.startsWith('image/');
           const aud = f.mime_type.startsWith('audio/');
-          return `<div class="fitem"><div class="thumb" data-u="${esc(u)}" data-img="${img ? 1 : 0}" data-n="${esc(f.file_name)}">
+          return `<div class="fitem"><div class="thumb" data-u="${esc(u)}" data-p="${esc(f.storage_path)}" data-img="${img ? 1 : 0}" data-n="${esc(f.file_name)}">
             ${img && u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<span class="ico">${fileIcon(f.mime_type)}</span>`}</div>
             ${aud && u ? `<audio controls preload="none" src="${esc(u)}"></audio>` : ''}
-            <div class="meta">${esc(f.file_name)}<br><span class="muted">${fmtSize(f.size_bytes)} · ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">open</a>` : 'unavailable'}</span></div></div>`;
+            <div class="meta">${esc(f.file_name)}<br><span class="muted">${fmtSize(f.size_bytes)} · <a href="#" class="openf" data-p="${esc(f.storage_path)}" data-img="${img ? 1 : 0}" data-n="${esc(f.file_name)}">open</a></span></div></div>`;
         }).join('')}</div></div>`;
     }).join('')}`).join('') : '<p class="muted">No files.</p>';
 
@@ -413,7 +413,7 @@ async function viewRequest(id) {
       <dt>Show Up Date</dt><dd>${fmtD(r.show_up_date)}</dd>
       <dt>Show Up Outlet</dt><dd>${esc(r.outlet)}</dd>
       <dt>Reason of Retag</dt><dd>${esc(r.reason)}</dd></dl></div>
-    <div class="card"><h2>Supporting Evidence</h2><p class="small muted" style="margin-top:-6px">Tap an image to enlarge. Secure links expire after 10 minutes — refresh the page if a file stops loading.</p>${evidenceHTML}</div>
+    <div class="card"><h2>Supporting Evidence</h2>${evidenceHTML}</div>
   </div><div>
     ${canReview || canComplete ? `<div class="card actions"><h2>Actions</h2>
       ${canReview ? `<button class="btn green" data-act="approved">✓ Approve</button>
@@ -433,7 +433,7 @@ async function viewRequest(id) {
   </div></div>`;
 
   main.querySelectorAll('.thumb[data-u]').forEach((t) => {
-    t.onclick = () => { const u = t.dataset.u; if (!u) return; if (t.dataset.img === '1') lightbox(u, t.dataset.n); else window.open(u, '_blank', 'noopener'); };
+    t.onclick = () => openEvidence(t);
   });
 
   main.querySelectorAll('[data-act]').forEach((b) => {
@@ -756,17 +756,17 @@ async function openReview(id) {
   if (error || !r) { panel.innerHTML = '<div class="notice err">Request not found.</div>'; return; }
   const urls = {};
   if (files?.length) {
-    const { data: signed } = await sb.storage.from('evidence').createSignedUrls(files.map((f) => f.storage_path), 600);
+    const { data: signed } = await sb.storage.from('evidence').createSignedUrls(files.map((f) => f.storage_path), 3600);
     (signed || []).forEach((x) => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
   }
   const canDecide = state.me.can_approve && r.approval_status === 'pending';
   const fileHTML = (files || []).map((f) => {
     const u = urls[f.storage_path] || '';
     const img = f.mime_type.startsWith('image/'), aud = f.mime_type.startsWith('audio/');
-    return `<div class="fitem"><div class="thumb" data-u="${esc(u)}" data-img="${img ? 1 : 0}" data-n="${esc(f.file_name)}">
+    return `<div class="fitem"><div class="thumb" data-u="${esc(u)}" data-p="${esc(f.storage_path)}" data-img="${img ? 1 : 0}" data-n="${esc(f.file_name)}">
       ${img && u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<span class="ico">${fileIcon(f.mime_type)}</span>`}</div>
       ${aud && u ? `<audio controls preload="none" src="${esc(u)}"></audio>` : ''}
-      <div class="meta">${esc(f.file_name)}<br><span class="muted">${fmtSize(f.size_bytes)} · ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">open</a>` : 'unavailable'}</span></div></div>`;
+      <div class="meta">${esc(f.file_name)}<br><span class="muted">${fmtSize(f.size_bytes)} · <a href="#" class="openf" data-p="${esc(f.storage_path)}" data-img="${img ? 1 : 0}" data-n="${esc(f.file_name)}">open</a></span></div></div>`;
   }).join('');
 
   panel.innerHTML = `<div class="panel-head"><div><div class="mono" style="font-weight:700;font-size:17px">${esc(r.request_no)}</div>
@@ -799,7 +799,7 @@ async function openReview(id) {
     </div>`;
   panel.querySelector('#pclose').onclick = close;
   panel.querySelectorAll('.thumb[data-u]').forEach((t) => {
-    t.onclick = () => { const u = t.dataset.u; if (!u) return; if (t.dataset.img === '1') lightbox(u, t.dataset.n); else window.open(u, '_blank', 'noopener'); };
+    t.onclick = () => openEvidence(t);
   });
   if (!canDecide) return;
   const decide = async (decision, btn) => {
@@ -822,3 +822,18 @@ async function openReview(id) {
   panel.querySelector('#papp').onclick = (e) => decide('approved', e.currentTarget);
   panel.querySelector('#prej').onclick = (e) => decide('rejected', e.currentTarget);
 }
+
+// Always get a fresh secure link when a file is opened (files never expire; only links do)
+async function openEvidence(el) {
+  const win = el.dataset.img === '1' ? null : window.open('', '_blank');
+  const { data, error } = await sb.storage.from('evidence').createSignedUrl(el.dataset.p, 3600);
+  if (error || !data?.signedUrl) { if (win) win.close(); toast('Could not open the file. Please try again.', true); return; }
+  if (el.dataset.img === '1') lightbox(data.signedUrl, el.dataset.n);
+  else win.location = data.signedUrl;
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('.openf');
+  if (!a) return;
+  e.preventDefault();
+  openEvidence(a);
+});
