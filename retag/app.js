@@ -255,7 +255,7 @@ function viewNew() {
   const main = publicShell('new', `<h1>New Retag Request</h1>
   <form id="nf" novalidate>
     <div class="card"><h2>CSC Information</h2>
-      <label class="f">CSC Name <span class="req">*</span></label><select id="csc" required><option value="">Loading names…</option></select>
+      <label class="f">CSC Name <span class="req">*</span></label><input type="text" id="csc" maxlength="80" placeholder="Your name" autocomplete="name" required>
     </div>
     <div class="card"><h2>Customer &amp; Show Up Information</h2><div class="grid2">
       <div><label class="f">Show Up Date <span class="req">*</span></label><input type="date" id="sud" required max="${myDate(new Date().toISOString())}"></div>
@@ -280,18 +280,13 @@ function viewNew() {
   filePicker(ups, CATS, store);
   const $ = (id) => main.querySelector('#' + id);
 
-  sb.rpc('list_cscs').then(({ data, error }) => {
-    const sel = $('csc');
-    if (error) { sel.innerHTML = '<option value="">Could not load names — refresh the page</option>'; return; }
-    sel.innerHTML = '<option value="">Select your name</option>' + (data || []).map((c) => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
-    try { const last = localStorage.getItem('retag_last_csc'); if (last && data.some((c) => c.key === last)) sel.value = last; } catch { /* ignore */ }
-  });
+  try { const last = localStorage.getItem('retag_csc_name'); if (last) $('csc').value = last; } catch { /* ignore */ }
 
   $('nf').onsubmit = async (e) => {
     e.preventDefault();
     const errs = [];
-    const v = { k: $('csc').value, d: $('sud').value, o: $('out').value, n: $('cn').value.trim(), c: $('cc').value.trim(), r: $('rs').value.trim() };
-    if (!v.k) errs.push('Please select your CSC name.');
+    const v = { k: $('csc').value.trim(), d: $('sud').value, o: $('out').value, n: $('cn').value.trim(), c: $('cc').value.trim(), r: $('rs').value.trim() };
+    if (!v.k) errs.push('CSC Name is required.');
     if (!v.d) errs.push('Show Up Date is required.');
     if (!v.o) errs.push('Show Up Outlet is required.');
     if (!v.n) errs.push('Customer Name is required.');
@@ -308,9 +303,9 @@ function viewNew() {
       btn.textContent = 'Uploading files…';
       const files = await uploadAll(store, reqId, 1);
       btn.textContent = 'Saving request…';
-      try { localStorage.setItem('retag_last_csc', v.k); } catch { /* ignore */ }
+      try { localStorage.setItem('retag_csc_name', v.k); } catch { /* ignore */ }
       const { data, error } = await sb.rpc('public_submit_retag', {
-        p_id: reqId, p_csc_key: v.k, p_show_up_date: v.d, p_outlet: v.o, p_customer_name: v.n,
+        p_id: reqId, p_csc_name: v.k, p_show_up_date: v.d, p_outlet: v.o, p_customer_name: v.n,
         p_customer_contact: v.c, p_reason: v.r, p_files: files, p_confirmed: true,
       });
       if (error) throw error;
