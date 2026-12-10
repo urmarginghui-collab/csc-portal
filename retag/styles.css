@@ -111,7 +111,7 @@ table.t td.nowrap { white-space: nowrap; }
 }
 
 /* Summary cards */
-.sum { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
+.sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
 @media (max-width: 760px) { .sum { grid-template-columns: repeat(2, 1fr); } }
 .sum button { text-align: left; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; cursor: pointer; }
 .sum button.on { outline: 2px solid var(--ink); }

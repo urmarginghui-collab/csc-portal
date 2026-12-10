@@ -68,11 +68,12 @@ function errMsg(e) {
 function fileIcon(mime) { return mime.startsWith('audio/') ? '🎙️' : mime === 'application/pdf' ? '📄' : '🖼️'; }
 
 // ---------------------------------------------------------------- auth / boot
+// CSCs never log in. Only managers (Ging Hui, Catherine) have a session.
 sb.auth.onAuthStateChange((event, session) => {
   // never await Supabase calls directly inside this callback
   setTimeout(() => {
     if (session && !state.booted) boot(session);
-    else if (!session) { state.session = null; state.me = null; state.booted = false; renderLogin(); }
+    else if (!session) { state.session = null; state.me = null; state.booted = false; route(); }
   }, 0);
 });
 
@@ -81,120 +82,86 @@ async function boot(session) {
   state.session = session;
   const email = (session.user.email || '').toLowerCase();
   const { data, error } = await sb.from('app_users').select('*').eq('email', email).maybeSingle();
-  if (error || !data || !data.active) {
-    $app.innerHTML = `<div class="login"><div class="card"><div class="brand"><span class="bar"></span>UR KLINIK <small>| CSC Retag Portal</small></div>
-      <div class="notice err">Your account (${esc(email)}) does not have access to this portal. Please contact the admin.</div>
-      <button class="btn" id="lo">Log out</button></div></div>`;
-    document.getElementById('lo').onclick = () => sb.auth.signOut();
+  if (error || !data || !data.active || !['admin', 'approver'].includes(data.role)) {
+    await sb.auth.signOut();
     return;
   }
   state.me = data;
-  if (!location.hash || location.hash === '#/' || location.hash === '#') {
-    location.hash = isManager() ? '#/dashboard' : '#/new';
-  } else route();
+  if (!/^#\/(dashboard|users|request\/)/.test(location.hash)) location.hash = '#/dashboard';
+  else route();
 }
 
 const LOGIN_FN = `${SUPABASE_URL}/functions/v1/portal-login`;
-async function renderLogin() {
-  let mode = 'csc';
-  $app.innerHTML = `<div class="login"><div class="card">
-    <div class="brand"><span class="bar"></span>UR KLINIK <small>| CSC Retag Portal</small></div>
-    <div class="tabs"><button type="button" class="tab on" data-m="csc">CSC</button><button type="button" class="tab" data-m="manager">Manager</button></div>
-    <form id="fc">
-      <label class="f">Your name</label>
-      <select id="who" required><option value="">Loading names…</option></select>
+function viewManagerLogin() {
+  const main = publicShell('manager', `<div class="login" style="margin-top:6vh"><div class="card">
+    <h2>Manager login</h2><p class="small muted" style="margin-top:-6px">For Ging Hui and Catherine only.</p>
+    <form id="fm">
+      <label class="f">Email</label><input type="email" id="me" autocomplete="username" required>
       <div style="height:12px"></div>
-      <label class="f">PIN</label>
-      <input type="password" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="6-digit PIN" required>
-      <div style="height:14px"></div><button class="btn primary block" id="bc">Log in</button>
-    </form>
-    <form id="fm" hidden>
-      <label class="f">Email</label>
-      <input type="email" id="me" autocomplete="username" required>
-      <div style="height:12px"></div>
-      <label class="f">Password</label>
-      <input type="password" id="mp" autocomplete="current-password" required>
+      <label class="f">Password</label><input type="password" id="mp" autocomplete="current-password" required>
       <div style="height:14px"></div><button class="btn primary block" id="bm">Log in</button>
-    </form>
-    <div id="lerr"></div>
-    <p class="small muted" style="margin-bottom:0">Forgot your PIN or password? Ask Ging Hui to reset it.</p></div></div>`;
-  const lerr = document.getElementById('lerr');
-  const fc = document.getElementById('fc'), fm = document.getElementById('fm');
-  document.querySelectorAll('.tab').forEach((t) => {
-    t.onclick = () => {
-      mode = t.dataset.m; lerr.innerHTML = '';
-      document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
-      fc.hidden = mode !== 'csc'; fm.hidden = mode !== 'manager';
-    };
-  });
-  try {
-    const res = await fetch(LOGIN_FN, { headers: { apikey: SUPABASE_ANON_KEY } });
-    const d = await res.json();
-    const sel = document.getElementById('who');
-    sel.innerHTML = '<option value="">Select your name</option>' + (d.cscs || []).map((c) => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
-    try { const last = localStorage.getItem('retag_last_csc'); if (last && d.cscs.some((c) => c.key === last)) { sel.value = last; } } catch { /* ignore */ }
-  } catch { lerr.innerHTML = '<div class="notice err">Could not load the name list. Check your internet and refresh.</div>'; }
-
-  async function doLogin(payload, btn) {
-    lerr.innerHTML = ''; btn.disabled = true; const t = btn.textContent; btn.textContent = 'Logging in…';
+    </form><div id="lerr"></div></div></div>`);
+  main.querySelector('#fm').onsubmit = async (e) => {
+    e.preventDefault();
+    const lerr = main.querySelector('#lerr'), btn = main.querySelector('#bm');
+    lerr.innerHTML = ''; btn.disabled = true; btn.textContent = 'Logging in…';
     try {
-      const res = await fetch(LOGIN_FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(payload) });
+      const res = await fetch(LOGIN_FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
+        body: JSON.stringify({ kind: 'manager', email: main.querySelector('#me').value.trim(), password: main.querySelector('#mp').value }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d.access_token) throw new Error(d.error || 'Login failed. Please try again.');
+      location.hash = '#/dashboard';
       const { error } = await sb.auth.setSession({ access_token: d.access_token, refresh_token: d.refresh_token });
       if (error) throw error;
-    } catch (e) {
-      lerr.innerHTML = `<div class="notice err">${esc(e.message)}</div>`;
-      btn.disabled = false; btn.textContent = t;
+    } catch (err) {
+      lerr.innerHTML = `<div class="notice err">${esc(err.message)}</div>`;
+      btn.disabled = false; btn.textContent = 'Log in';
     }
-  }
-  fc.onsubmit = (e) => {
-    e.preventDefault();
-    const key = document.getElementById('who').value, pin = document.getElementById('pin').value.trim();
-    if (!key) { lerr.innerHTML = '<div class="notice err">Please select your name.</div>'; return; }
-    if (!/^\d{6}$/.test(pin)) { lerr.innerHTML = '<div class="notice err">PIN must be 6 digits.</div>'; return; }
-    try { localStorage.setItem('retag_last_csc', key); } catch { /* ignore */ }
-    doLogin({ kind: 'csc', key, pin }, document.getElementById('bc'));
-  };
-  fm.onsubmit = (e) => {
-    e.preventDefault();
-    doLogin({ kind: 'manager', email: document.getElementById('me').value.trim(), password: document.getElementById('mp').value }, document.getElementById('bm'));
   };
 }
 
 // ---------------------------------------------------------------- layout / router
+function publicShell(active, inner, narrow = true) {
+  const links = [];
+  $app.innerHTML = `<header class="topbar"><div class="topbar-in">
+    <div class="brand"><span class="bar"></span>UR KLINIK <small>| CSC Retag Portal</small></div>
+    <nav class="nav">${links.map(([h, l, k]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${l}</a>`).join('')}</nav>
+    <div class="who"><a href="#/manager" class="small muted">Manager login</a></div></div></header>
+    <main class="page ${narrow ? 'narrow' : ''}" id="main">${inner}</main>`;
+  return document.getElementById('main');
+}
 function shell(active, inner, narrow = false) {
-  const links = isManager()
-    ? [['#/dashboard', 'Dashboard', 'dashboard']].concat(isAdmin() ? [['#/users', 'User Access', 'users']] : [])
-    : [['#/new', 'New Retag Request', 'new'], ['#/mine', 'My Submissions', 'mine']];
+  const links = [['#/dashboard', 'Dashboard', 'dashboard']].concat(isAdmin() ? [['#/users', 'User Access', 'users']] : []);
   $app.innerHTML = `<header class="topbar"><div class="topbar-in">
     <div class="brand"><span class="bar"></span>UR KLINIK <small>| CSC Retag Portal</small></div>
     <nav class="nav">${links.map(([h, l, k]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${l}</a>`).join('')}</nav>
     <div class="who"><span><b>${esc(state.me.full_name)}</b> · ${esc(roleName(state.me.role))}</span>
-    ${isManager() ? '<button class="btn small ghost" id="chpw">Change password</button>' : ''}
+    <button class="btn small ghost" id="chpw">Change password</button>
     <button class="btn small ghost" id="logout">Log out</button></div></div></header>
     <main class="page ${narrow ? 'narrow' : ''}" id="main">${inner}</main>`;
-  document.getElementById('logout').onclick = () => sb.auth.signOut();
-  const ch = document.getElementById('chpw');
-  if (ch) ch.onclick = () => confirmDialog({ title: 'Change your password', body: 'At least 8 characters.', okText: 'Save', okClass: 'primary',
+  document.getElementById('logout').onclick = async () => { await sb.auth.signOut(); location.hash = '#/new'; };
+  document.getElementById('chpw').onclick = () => confirmDialog({ title: 'Change your password', body: 'At least 8 characters.', okText: 'Save', okClass: 'primary',
     textarea: { label: 'New password', required: true, password: true },
     onOk: async (pw) => { const { error } = await sb.rpc('change_my_password', { p_new: pw }); if (error) throw error; toast('Password changed'); } });
   return document.getElementById('main');
 }
 const roleName = (r) => ({ csc: 'CSC', admin: 'Admin', approver: 'Approver' }[r] || r);
 
-window.addEventListener('hashchange', () => { if (state.me) route(); });
+window.addEventListener('hashchange', () => route());
 function route() {
   const h = location.hash.replace(/^#/, '');
-  const m = h.match(/^\/request\/([0-9a-f-]{36})$/i);
-  if (m) return viewRequest(m[1]);
-  if (isManager()) {
+  if (state.me) {
+    const m = h.match(/^\/request\/([0-9a-f-]{36})$/i);
+    if (m) return viewRequest(m[1]);
     if (h === '/users' && isAdmin()) return viewUsers();
-    return viewDashboard();
+    if (h === '/new') { /* managers can still open the form */ }
+    else return viewDashboard();
   }
-  if (h === '/mine') return viewMine();
+  if (h === '/manager') return state.me ? viewDashboard() : viewManagerLogin();
+  if (/^\/(dashboard|users|request\/)/.test(h)) return viewManagerLogin();
   return viewNew();
 }
+route();
 
 // ---------------------------------------------------------------- file picker
 function filePicker(container, cats, store) {
@@ -246,11 +213,11 @@ function setLocked(container, locked) {
 // Upload one file with real progress (XHR to Supabase Storage)
 async function uploadFile(path, f) {
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) throw new Error('Your login has expired. Please log in again.');
+  const bearer = session ? session.access_token : SUPABASE_ANON_KEY;
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${SUPABASE_URL}/storage/v1/object/evidence/${path}`);
-    xhr.setRequestHeader('Authorization', `Bearer ${session.access_token}`);
+    xhr.setRequestHeader('Authorization', `Bearer ${bearer}`);
     xhr.setRequestHeader('apikey', SUPABASE_ANON_KEY);
     xhr.setRequestHeader('Content-Type', f.mime);
     xhr.setRequestHeader('x-upsert', 'false');
@@ -271,12 +238,11 @@ async function uploadFile(path, f) {
   });
 }
 async function uploadAll(store, reqId, round) {
-  const uid = state.session.user.id;
   const out = [];
   for (const [cat, list] of Object.entries(store)) {
     for (const f of list) {
       const safe = f.file.name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'file';
-      const path = `${uid}/${reqId}/r${round}/${cat}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safe}.${f.ext}`;
+      const path = `intake/${reqId}/r${round}/${cat}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safe}.${f.ext}`;
       await uploadFile(path, f);
       out.push({ category: cat, path, file_name: f.file.name, mime_type: f.mime, size_bytes: f.file.size });
     }
@@ -286,20 +252,17 @@ async function uploadAll(store, reqId, round) {
 
 // ---------------------------------------------------------------- CSC: new request
 function viewNew() {
-  const me = state.me;
-  const main = shell('new', `<h1>New Retag Request</h1>
+  const main = publicShell('new', `<h1>New Retag Request</h1>
   <form id="nf" novalidate>
-    <div class="card"><h2>CSC Information</h2><div class="grid2">
-      <div><label class="f">CSC Email <span class="req">*</span></label><input type="email" value="${esc(me.email)}" readonly></div>
-      <div><label class="f">CSC Name <span class="req">*</span></label><input type="text" value="${esc(me.full_name)}" readonly></div>
-    </div></div>
+    <div class="card"><h2>CSC Information</h2>
+      <label class="f">CSC Name <span class="req">*</span></label><select id="csc" required><option value="">Loading names…</option></select>
+    </div>
     <div class="card"><h2>Customer &amp; Show Up Information</h2><div class="grid2">
       <div><label class="f">Show Up Date <span class="req">*</span></label><input type="date" id="sud" required max="${myDate(new Date().toISOString())}"></div>
       <div><label class="f">Show Up Outlet <span class="req">*</span></label><select id="out" required><option value="">Select outlet</option>${OUTLETS.map((o) => `<option>${o}</option>`).join('')}</select></div>
       <div><label class="f">Customer Name <span class="req">*</span></label><input type="text" id="cn" required maxlength="120" autocomplete="off"></div>
       <div><label class="f">Customer Contact Number <span class="req">*</span></label><input type="tel" id="cc" required maxlength="30" placeholder="e.g. 012-345 6789" autocomplete="off"></div>
     </div>
-    <div id="dupw"></div>
     <div style="margin-top:14px"><label class="f">Reason of Retag <span class="req">*</span></label><textarea id="rs" required maxlength="3000"></textarea></div></div>
     <div class="card"><h2>Proof of Communication</h2>
       <div class="notice info">${esc(PROOF_TEXT)}</div>
@@ -317,19 +280,18 @@ function viewNew() {
   filePicker(ups, CATS, store);
   const $ = (id) => main.querySelector('#' + id);
 
-  async function dupCheck() {
-    const c = normContact($('cc').value), d = $('sud').value;
-    if (c.length < 9 || !d) { $('dupw').innerHTML = ''; return; }
-    const { data } = await sb.rpc('check_duplicate', { p_contact: c, p_show_up_date: d });
-    $('dupw').innerHTML = data ? `<div class="notice warn">⚠️ A retag request with the same contact number and show up date already exists. You can still submit — it will be flagged for management review.</div>` : '';
-  }
-  $('cc').addEventListener('blur', dupCheck);
-  $('sud').addEventListener('change', dupCheck);
+  sb.rpc('list_cscs').then(({ data, error }) => {
+    const sel = $('csc');
+    if (error) { sel.innerHTML = '<option value="">Could not load names — refresh the page</option>'; return; }
+    sel.innerHTML = '<option value="">Select your name</option>' + (data || []).map((c) => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
+    try { const last = localStorage.getItem('retag_last_csc'); if (last && data.some((c) => c.key === last)) sel.value = last; } catch { /* ignore */ }
+  });
 
   $('nf').onsubmit = async (e) => {
     e.preventDefault();
     const errs = [];
-    const v = { d: $('sud').value, o: $('out').value, n: $('cn').value.trim(), c: $('cc').value.trim(), r: $('rs').value.trim() };
+    const v = { k: $('csc').value, d: $('sud').value, o: $('out').value, n: $('cn').value.trim(), c: $('cc').value.trim(), r: $('rs').value.trim() };
+    if (!v.k) errs.push('Please select your CSC name.');
     if (!v.d) errs.push('Show Up Date is required.');
     if (!v.o) errs.push('Show Up Outlet is required.');
     if (!v.n) errs.push('Customer Name is required.');
@@ -346,21 +308,17 @@ function viewNew() {
       btn.textContent = 'Uploading files…';
       const files = await uploadAll(store, reqId, 1);
       btn.textContent = 'Saving request…';
-      const { data, error } = await sb.rpc('submit_retag_request', {
-        p_id: reqId, p_show_up_date: v.d, p_outlet: v.o, p_customer_name: v.n,
+      try { localStorage.setItem('retag_last_csc', v.k); } catch { /* ignore */ }
+      const { data, error } = await sb.rpc('public_submit_retag', {
+        p_id: reqId, p_csc_key: v.k, p_show_up_date: v.d, p_outlet: v.o, p_customer_name: v.n,
         p_customer_contact: v.c, p_reason: v.r, p_files: files, p_confirmed: true,
       });
       if (error) throw error;
       Object.values(store).flat().forEach((f) => URL.revokeObjectURL(f.url));
-      main.innerHTML = `<div class="card" style="text-align:center;padding:34px">
-        <div style="font-size:40px">✅</div><h1>Request submitted</h1>
-        <p>Your Retag Request ID is <b class="mono" style="font-size:18px">${esc(data.request_no)}</b></p>
-        <p>${badge('pending')}</p>
-        ${data.duplicate ? '<div class="notice warn">This request has been flagged for management review because a similar request already exists.</div>' : ''}
-        <div class="row" style="justify-content:center;margin-top:16px">
-          <a class="btn" href="#/request/${esc(data.id)}">View request</a>
-          <a class="btn primary" href="#/mine">My Submissions</a>
-          <button class="btn yellow" id="another">Submit another</button></div></div>`;
+      main.innerHTML = `<div class="card" style="text-align:center;padding:40px">
+        <div style="font-size:44px">✅</div><h1>Successfully submitted</h1>
+        <p class="muted">Thank you. Management will review your request.</p>
+        <button class="btn yellow" id="another" style="margin-top:10px">Submit another request</button></div>`;
       main.querySelector('#another').onclick = () => viewNew();
     } catch (err) {
       $('ferr').innerHTML = `<div class="notice err">${esc(errMsg(err))}<br><span class="small">Nothing was submitted. Please try again.</span></div>`;
@@ -384,34 +342,9 @@ async function fetchAll(query) {
 }
 const LIST_COLS = 'id,request_no,submitted_at,csc_name,csc_email,customer_name,customer_contact,contact_normalized,show_up_date,outlet,reason,approval_status,reviewed_by_name,reviewed_at,latest_remark,completion_status,duplicate_flag,last_resubmitted_at';
 
-async function viewMine() {
-  const main = shell('mine', '<h1>My Submissions</h1><div class="empty">Loading…</div>');
-  try {
-    const rows = await fetchAll(() => sb.from('retag_requests').select(LIST_COLS)
-      .eq('csc_user_id', state.session.user.id).order('submitted_at', { ascending: false }));
-    const needInfo = rows.filter((r) => r.approval_status === 'need_info').length;
-    main.innerHTML = `<h1>My Submissions</h1>
-      ${needInfo ? `<div class="notice blue">You have <b>${needInfo}</b> request(s) that need more information. Open the request to upload more evidence.</div>` : ''}
-      <div class="tablewrap">${rows.length ? `<table class="t cards"><thead><tr>
-        <th>Request ID</th><th>Customer Name</th><th>Show Up Date</th><th>Outlet</th><th>Submission Date</th>
-        <th>Approval Status</th><th>Reviewer Remarks</th><th>Retag Completion</th><th></th></tr></thead><tbody>
-        ${rows.map((r) => `<tr>
-          <td data-l="Request ID" class="mono nowrap">${esc(r.request_no)}</td>
-          <td data-l="Customer">${esc(r.customer_name)}</td>
-          <td data-l="Show Up Date" class="nowrap">${fmtD(r.show_up_date)}</td>
-          <td data-l="Outlet">${esc(r.outlet)}</td>
-          <td data-l="Submitted" class="nowrap">${fmtDT(r.submitted_at)}</td>
-          <td data-l="Status">${badge(r.approval_status)}</td>
-          <td data-l="Remarks" class="reason" title="${esc(r.latest_remark)}">${esc(r.latest_remark || '—')}</td>
-          <td data-l="Completion">${cbadge(r.completion_status)}</td>
-          <td data-l=""><a class="btn small ${r.approval_status === 'need_info' ? 'blue' : ''}" href="#/request/${r.id}">${r.approval_status === 'need_info' ? 'Add info' : 'View'}</a></td>
-        </tr>`).join('')}</tbody></table>` : '<div class="empty">No submissions yet. <a href="#/new">Submit your first retag request</a>.</div>'}</div>`;
-  } catch (e) { main.innerHTML = `<div class="notice err">${esc(errMsg(e))}</div>`; }
-}
-
 // ---------------------------------------------------------------- request detail (CSC + managers)
 async function viewRequest(id) {
-  const back = isManager() ? ['#/dashboard', 'dashboard'] : ['#/mine', 'mine'];
+  const back = ['#/dashboard', 'dashboard'];
   const main = shell(back[1], '<div class="empty">Loading…</div>');
   const [{ data: r, error }, { data: files }, { data: events }] = await Promise.all([
     sb.from('retag_requests').select('*').eq('id', id).maybeSingle(),
@@ -458,14 +391,14 @@ async function viewRequest(id) {
     <div class="when">${fmtDT(e.created_at)}${e.round > 1 ? ` · round ${e.round}` : ''}</div>
     ${e.remark ? `<div class="rm">${esc(e.remark)}</div>` : ''}</li>`).join('')}</ul>`;
 
-  const canReview = state.me.can_approve && isManager() && ['pending', 'need_info'].includes(r.approval_status);
-  const canComplete = state.me.can_complete && isManager() && r.approval_status === 'approved';
-  const cscCanAdd = !isManager() && r.approval_status === 'need_info';
+  const canReview = state.me.can_approve && isManager() && r.approval_status === 'pending';
+  const canComplete = false;
+  const cscCanAdd = false;
 
   const lastAsk = [...(events || [])].reverse().find((e) => e.event_type === 'need_info');
 
   main.innerHTML = `<div class="row" style="margin-bottom:8px"><a class="btn small ghost" href="${back[0]}">← Back</a></div>
-  <div class="row"><h1 style="margin:0;font-size:22px" class="mono">${esc(r.request_no)}</h1>${badge(r.approval_status)} ${cbadge(r.completion_status)}
+  <div class="row"><h1 style="margin:0;font-size:22px" class="mono">${esc(r.request_no)}</h1>${badge(r.approval_status)}
     ${r.duplicate_flag && isManager() ? '<span class="badge flag">⚠ Possible duplicate</span>' : ''}</div>
   <p class="muted small">Submitted ${fmtDT(r.submitted_at)}${r.last_resubmitted_at ? ` · Last resubmitted ${fmtDT(r.last_resubmitted_at)}` : ''}</p>
   <div class="detail"><div>
@@ -491,7 +424,7 @@ async function viewRequest(id) {
     ${canReview || canComplete ? `<div class="card actions"><h2>Actions</h2>
       ${canReview ? `<button class="btn green" data-act="approved">✓ Approve</button>
         <button class="btn red" data-act="rejected">✕ Reject</button>
-        <button class="btn blue" data-act="need_info">? Request More Info</button>` : ''}
+` : ''}
       ${canComplete ? `<div class="small muted" style="margin:8px 0 6px">Retag Completion Status</div>
         ${r.completion_status === 'completed'
           ? `<button class="btn" data-comp="not_completed">Mark as Not Completed</button>`
@@ -501,7 +434,7 @@ async function viewRequest(id) {
       <dt>Status</dt><dd>${badge(r.approval_status)}</dd>
       <dt>Reviewed by</dt><dd>${esc(r.reviewed_by_name || '—')}</dd>
       <dt>Review date</dt><dd>${fmtDT(r.reviewed_at) || '—'}</dd>
-      <dt>Completion</dt><dd>${cbadge(r.completion_status)}${r.completed_at ? `<br><span class="small muted">${esc(r.completed_by_name)} · ${fmtDT(r.completed_at)}</span>` : ''}</dd></dl></div>
+      <dt>Remarks</dt><dd>${esc(r.latest_remark || '—')}</dd></dl></div>
     <div class="card"><h2>Timeline &amp; Remarks</h2>${timeline}</div>
   </div></div>`;
 
@@ -623,15 +556,13 @@ async function viewDashboard() {
     <button data-s="pending" class="pend ${f.status === 'pending' ? 'on' : ''}"><div class="n">${count('pending')}</div><div class="l">Pending Approval</div></button>
     <button data-s="approved" class="appr ${f.status === 'approved' ? 'on' : ''}"><div class="n">${count('approved')}</div><div class="l">Approved</div></button>
     <button data-s="rejected" class="rej ${f.status === 'rejected' ? 'on' : ''}"><div class="n">${count('rejected')}</div><div class="l">Rejected</div></button>
-    <button data-s="need_info" class="info ${f.status === 'need_info' ? 'on' : ''}"><div class="n">${count('need_info')}</div><div class="l">Need More Info</div></button>
   </div>
   <div class="card" style="padding:14px">
     <div class="filters">
       <div><label>Search</label><input type="search" id="q" placeholder="Customer name, contact or Request ID" value="${esc(f.q)}"></div>
       <div><label>CSC Name</label><select id="fcsc"><option value="">All CSCs</option>${cscs.map((c) => `<option ${c === f.csc ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
       <div><label>Outlet</label><select id="fout"><option value="">All outlets</option>${OUTLETS.map((o) => `<option ${o === f.outlet ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
-      <div><label>Approval Status</label><select id="fst"><option value="">All</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div><label>Retag Completion</label><select id="fcp"><option value="">All</option>${Object.entries(COMPLETION).map(([k, v]) => `<option value="${k}" ${k === f.comp ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label>Approval Status</label><select id="fst"><option value="">All</option>${Object.entries(STATUS).filter(([k]) => k !== 'need_info').map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     </div>
     <div class="filters" style="grid-template-columns:1fr 1fr auto;margin:0">
       <div><label>Show Up Date</label><div class="dr"><input type="date" id="sF" value="${f.sFrom}"><span>to</span><input type="date" id="sT" value="${f.sTo}"></div></div>
@@ -667,7 +598,7 @@ async function viewDashboard() {
     $('cnt').textContent = `Showing ${list.length} of ${rows.length} requests · pending first, then latest submissions`;
     $('tbl').innerHTML = list.length ? `<table class="t cards"><thead><tr>
       <th>Request ID</th><th>Submitted</th><th>CSC Name</th><th>Customer Name</th><th>Customer Contact</th><th>Show Up Date</th>
-      <th>Outlet</th><th>Reason of Retag</th><th>Approval Status</th><th>Reviewed By</th><th>Review Date</th><th>Retag Completion</th><th>Action</th></tr></thead><tbody>
+      <th>Outlet</th><th>Reason of Retag</th><th>Approval Status</th><th>Reviewed By</th><th>Review Date</th><th>Remarks</th><th>Action</th></tr></thead><tbody>
       ${list.map((r) => `<tr>
         <td data-l="Request ID" class="mono nowrap">${esc(r.request_no)}${r.duplicate_flag ? ' <span class="badge flag" title="Possible duplicate">⚠</span>' : ''}</td>
         <td data-l="Submitted" class="nowrap">${fmtDT(r.submitted_at)}</td>
@@ -680,13 +611,13 @@ async function viewDashboard() {
         <td data-l="Status">${badge(r.approval_status)}</td>
         <td data-l="Reviewed By">${esc(r.reviewed_by_name || '—')}</td>
         <td data-l="Review Date" class="nowrap">${fmtDT(r.reviewed_at) || '—'}</td>
-        <td data-l="Completion">${cbadge(r.completion_status)}</td>
+        <td data-l="Remarks" class="reason" title="${esc(r.latest_remark)}">${esc(r.latest_remark || '—')}</td>
         <td data-l=""><a class="btn small ${r.approval_status === 'pending' ? 'primary' : ''}" href="#/request/${r.id}">View Details</a></td>
       </tr>`).join('')}</tbody></table>` : '<div class="empty">No requests match these filters.</div>';
   };
   const bind = (id, key, ev = 'change') => { $(id).addEventListener(ev, () => { f[key] = $(id).value; draw(); syncCards(); }); };
   const syncCards = () => main.querySelectorAll('.sum button').forEach((b) => b.classList.toggle('on', b.dataset.s === f.status));
-  bind('q', 'q', 'input'); bind('fcsc', 'csc'); bind('fout', 'outlet'); bind('fst', 'status'); bind('fcp', 'comp');
+  bind('q', 'q', 'input'); bind('fcsc', 'csc'); bind('fout', 'outlet'); bind('fst', 'status');
   bind('sF', 'sFrom'); bind('sT', 'sTo'); bind('bF', 'bFrom'); bind('bT', 'bTo');
   main.querySelectorAll('.sum button').forEach((b) => { b.onclick = () => { f.status = b.dataset.s; $('fst').value = f.status; draw(); syncCards(); }; });
   $('clr').onclick = () => { state.dash = null; viewDashboard(); };
@@ -701,8 +632,8 @@ function exportCSV(list) {
     ['CSC Email', (r) => r.csc_email], ['Customer Name', (r) => r.customer_name], ['Customer Contact', (r) => r.customer_contact],
     ['Show Up Date', (r) => r.show_up_date], ['Show Up Outlet', (r) => r.outlet], ['Reason of Retag', (r) => r.reason],
     ['Approval Status', (r) => STATUS[r.approval_status]], ['Reviewed By', (r) => r.reviewed_by_name], ['Review Date', (r) => fmtDT(r.reviewed_at)],
-    ['Latest Reviewer Remark', (r) => r.latest_remark], ['Retag Completion Status', (r) => COMPLETION[r.completion_status]],
-    ['Possible Duplicate', (r) => (r.duplicate_flag ? 'Yes' : 'No')], ['Last Resubmitted', (r) => fmtDT(r.last_resubmitted_at)],
+    ['Reviewer Remarks', (r) => r.latest_remark],
+    ['Possible Duplicate', (r) => (r.duplicate_flag ? 'Yes' : 'No')],
   ];
   const cell = (v) => {
     let s = String(v ?? '');
@@ -726,35 +657,35 @@ async function viewUsers() {
   const cred = Object.fromEntries((creds || []).map((c) => [c.email, c]));
   const credCell = (u) => {
     const c = cred[u.email];
-    const what = u.role === 'csc' ? 'PIN' : 'password';
+    if (u.role === 'csc') return '<span class="muted small">No login needed</span>';
+    const what = 'password';
     if (!c || !c.has_secret) return `<span class="badge st-pending">No ${what}</span>`;
     if (c.locked_until && new Date(c.locked_until) > new Date()) return `<span class="badge st-rejected">Locked</span> <button class="btn small unlock">Unlock</button>`;
     return `<span class="badge st-approved">Set</span>`;
   };
   main.innerHTML = `<h1>User Access</h1>
-  <p class="sub">Only people listed here (and Active) can log in. Use "New PIN" / "New password" to give someone access or reset it. Changes take effect immediately and are recorded in the audit log.</p>
+  <p class="sub">Active CSCs appear in the name list on the submission form. Managers log in with a password — use "New password" to set or reset one. Changes take effect immediately and are recorded in the audit log.</p>
   <div class="card"><h2>Add user</h2>
-    <div class="filters" style="grid-template-columns:2fr 2fr 1fr auto auto auto;align-items:end">
+    <div class="filters" style="grid-template-columns:2fr 2fr 1fr auto auto;align-items:end">
       <div><label>Email</label><input type="email" id="ne" placeholder="name@example.com"></div>
       <div><label>Full name</label><input type="text" id="nn"></div>
       <div><label>Role</label><select id="nr"><option value="csc">CSC</option><option value="approver">Approver</option><option value="admin">Admin</option></select></div>
       <label class="check small"><input type="checkbox" id="na"> Can approve</label>
-      <label class="check small"><input type="checkbox" id="nc"> Can mark completed</label>
+      
       <button class="btn primary" id="add">Add</button>
     </div><div id="uerr"></div></div>
-  <div class="tablewrap"><table class="t cards"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Can approve</th><th>Can mark completed</th><th>Active</th><th>Login</th><th></th></tr></thead><tbody>
+  <div class="tablewrap"><table class="t cards"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Can approve</th><th>Active</th><th>Login</th><th></th></tr></thead><tbody>
   ${users.map((u) => `<tr data-e="${esc(u.email)}">
     <td data-l="Name"><input type="text" class="un" value="${esc(u.full_name)}"></td>
     <td data-l="Email" class="small">${esc(u.email)}</td>
     <td data-l="Role"><select class="ur">${['csc', 'approver', 'admin'].map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${roleName(r)}</option>`).join('')}</select></td>
     <td data-l="Can approve"><input type="checkbox" class="ua" ${u.can_approve ? 'checked' : ''}></td>
-    <td data-l="Can complete"><input type="checkbox" class="uc" ${u.can_complete ? 'checked' : ''}></td>
     <td data-l="Active"><input type="checkbox" class="uact" ${u.active ? 'checked' : ''} ${u.email === state.me.email ? 'disabled title="You cannot deactivate yourself"' : ''}></td>
     <td data-l="Login" class="nowrap">${credCell(u)}</td>
     <td data-l="" class="nowrap"><button class="btn small save">Save</button>
-      <button class="btn small yellow issue">${u.role === 'csc' ? 'New PIN' : 'New password'}</button></td></tr>`).join('')}
+      ${u.role === 'csc' ? '' : '<button class="btn small yellow issue">New password</button>'}</td></tr>`).join('')}
   </tbody></table></div>
-  <p class="small muted">"Can approve" is only effective for Approver/Admin roles. "Can mark completed" controls who can update Retag Completion Status.</p>`;
+  <p class="small muted">"Can approve" is only effective for Approver/Admin roles.</p>`;
 
   main.querySelector('#add').onclick = async () => {
     const email = main.querySelector('#ne').value.trim().toLowerCase();
@@ -763,14 +694,14 @@ async function viewUsers() {
       main.querySelector('#uerr').innerHTML = '<div class="notice err">Please enter a valid email and full name.</div>'; return;
     }
     const { error: e } = await sb.from('app_users').insert({ email, full_name, role: main.querySelector('#nr').value,
-      can_approve: main.querySelector('#na').checked, can_complete: main.querySelector('#nc').checked });
+      can_approve: main.querySelector('#na').checked, });
     if (e) { main.querySelector('#uerr').innerHTML = `<div class="notice err">${esc(/duplicate/i.test(e.message) ? 'This email already exists.' : errMsg(e))}</div>`; return; }
     toast('User added — they can now log in with this email'); viewUsers();
   };
   main.querySelectorAll('tr[data-e]').forEach((tr) => {
     tr.querySelector('.save').onclick = async () => {
       const upd = { full_name: tr.querySelector('.un').value.trim(), role: tr.querySelector('.ur').value,
-        can_approve: tr.querySelector('.ua').checked, can_complete: tr.querySelector('.uc').checked, active: tr.querySelector('.uact').checked };
+        can_approve: tr.querySelector('.ua').checked, active: tr.querySelector('.uact').checked };
       if (tr.dataset.e === state.me.email && upd.role !== 'admin') { toast('You cannot remove your own admin role', true); return; }
       const { error: e } = await sb.from('app_users').update(upd).eq('email', tr.dataset.e);
       if (e) toast(errMsg(e), true); else { toast('Saved'); viewUsers(); }
@@ -780,7 +711,8 @@ async function viewUsers() {
       const { error: e } = await sb.rpc('admin_unlock', { p_email: tr.dataset.e });
       if (e) toast(errMsg(e), true); else { toast('Unlocked'); viewUsers(); }
     };
-    tr.querySelector('.issue').onclick = () => {
+    const issue = tr.querySelector('.issue');
+    if (issue) issue.onclick = () => {
       const name = tr.querySelector('.un').value;
       const isCsc = tr.querySelector('.ur').value === 'csc';
       confirmDialog({
