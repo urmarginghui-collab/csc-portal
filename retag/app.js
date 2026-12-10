@@ -94,43 +94,72 @@ async function boot(session) {
   } else route();
 }
 
-function renderLogin() {
+const LOGIN_FN = `${SUPABASE_URL}/functions/v1/portal-login`;
+async function renderLogin() {
+  let mode = 'csc';
   $app.innerHTML = `<div class="login"><div class="card">
     <div class="brand"><span class="bar"></span>UR KLINIK <small>| CSC Retag Portal</small></div>
-    <p class="muted small">Log in with your work email. We'll email you a one-time login code.</p>
-    <form id="f1"><label class="f">Email</label>
-      <input type="email" id="em" required autocomplete="email" placeholder="you@example.com">
-      <div style="height:12px"></div><button class="btn primary block" id="b1">Send login code</button></form>
-    <form id="f2" hidden><div class="notice info small" id="sentto"></div>
-      <label class="f">Login code</label>
-      <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code">
-      <div style="height:12px"></div><button class="btn primary block" id="b2">Log in</button>
-      <p class="small muted">You can also tap the login link in the email.
-      <a href="#" id="back">Use a different email</a></p></form>
-    <div id="lerr"></div></div></div>`;
-  const f1 = document.getElementById('f1'), f2 = document.getElementById('f2'), lerr = document.getElementById('lerr');
-  let email = '';
-  f1.onsubmit = async (e) => {
-    e.preventDefault(); lerr.innerHTML = '';
-    email = document.getElementById('em').value.trim().toLowerCase();
-    const b = document.getElementById('b1'); b.disabled = true; b.textContent = 'Sending…';
-    const { error } = await sb.auth.signInWithOtp({ email,
-      options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
-    b.disabled = false; b.textContent = 'Send login code';
-    if (error) { lerr.innerHTML = `<div class="notice err">${esc(errMsg(error))}</div>`; return; }
-    f1.hidden = true; f2.hidden = false;
-    document.getElementById('sentto').textContent = `A login code was sent to ${email}. Check your inbox (and spam folder).`;
-    document.getElementById('code').focus();
+    <div class="tabs"><button type="button" class="tab on" data-m="csc">CSC</button><button type="button" class="tab" data-m="manager">Manager</button></div>
+    <form id="fc">
+      <label class="f">Your name</label>
+      <select id="who" required><option value="">Loading names…</option></select>
+      <div style="height:12px"></div>
+      <label class="f">PIN</label>
+      <input type="password" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="6-digit PIN" required>
+      <div style="height:14px"></div><button class="btn primary block" id="bc">Log in</button>
+    </form>
+    <form id="fm" hidden>
+      <label class="f">Email</label>
+      <input type="email" id="me" autocomplete="username" required>
+      <div style="height:12px"></div>
+      <label class="f">Password</label>
+      <input type="password" id="mp" autocomplete="current-password" required>
+      <div style="height:14px"></div><button class="btn primary block" id="bm">Log in</button>
+    </form>
+    <div id="lerr"></div>
+    <p class="small muted" style="margin-bottom:0">Forgot your PIN or password? Ask Ging Hui to reset it.</p></div></div>`;
+  const lerr = document.getElementById('lerr');
+  const fc = document.getElementById('fc'), fm = document.getElementById('fm');
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.onclick = () => {
+      mode = t.dataset.m; lerr.innerHTML = '';
+      document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
+      fc.hidden = mode !== 'csc'; fm.hidden = mode !== 'manager';
+    };
+  });
+  try {
+    const res = await fetch(LOGIN_FN, { headers: { apikey: SUPABASE_ANON_KEY } });
+    const d = await res.json();
+    const sel = document.getElementById('who');
+    sel.innerHTML = '<option value="">Select your name</option>' + (d.cscs || []).map((c) => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
+    try { const last = localStorage.getItem('retag_last_csc'); if (last && d.cscs.some((c) => c.key === last)) { sel.value = last; } } catch { /* ignore */ }
+  } catch { lerr.innerHTML = '<div class="notice err">Could not load the name list. Check your internet and refresh.</div>'; }
+
+  async function doLogin(payload, btn) {
+    lerr.innerHTML = ''; btn.disabled = true; const t = btn.textContent; btn.textContent = 'Logging in…';
+    try {
+      const res = await fetch(LOGIN_FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(payload) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.access_token) throw new Error(d.error || 'Login failed. Please try again.');
+      const { error } = await sb.auth.setSession({ access_token: d.access_token, refresh_token: d.refresh_token });
+      if (error) throw error;
+    } catch (e) {
+      lerr.innerHTML = `<div class="notice err">${esc(e.message)}</div>`;
+      btn.disabled = false; btn.textContent = t;
+    }
+  }
+  fc.onsubmit = (e) => {
+    e.preventDefault();
+    const key = document.getElementById('who').value, pin = document.getElementById('pin').value.trim();
+    if (!key) { lerr.innerHTML = '<div class="notice err">Please select your name.</div>'; return; }
+    if (!/^\d{6}$/.test(pin)) { lerr.innerHTML = '<div class="notice err">PIN must be 6 digits.</div>'; return; }
+    try { localStorage.setItem('retag_last_csc', key); } catch { /* ignore */ }
+    doLogin({ kind: 'csc', key, pin }, document.getElementById('bc'));
   };
-  f2.onsubmit = async (e) => {
-    e.preventDefault(); lerr.innerHTML = '';
-    const token = document.getElementById('code').value.trim();
-    const b = document.getElementById('b2'); b.disabled = true;
-    const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
-    b.disabled = false;
-    if (error) lerr.innerHTML = `<div class="notice err">${esc(errMsg(error))}</div>`;
+  fm.onsubmit = (e) => {
+    e.preventDefault();
+    doLogin({ kind: 'manager', email: document.getElementById('me').value.trim(), password: document.getElementById('mp').value }, document.getElementById('bm'));
   };
-  document.getElementById('back').onclick = (e) => { e.preventDefault(); f2.hidden = true; f1.hidden = false; };
 }
 
 // ---------------------------------------------------------------- layout / router
@@ -142,9 +171,14 @@ function shell(active, inner, narrow = false) {
     <div class="brand"><span class="bar"></span>UR KLINIK <small>| CSC Retag Portal</small></div>
     <nav class="nav">${links.map(([h, l, k]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${l}</a>`).join('')}</nav>
     <div class="who"><span><b>${esc(state.me.full_name)}</b> · ${esc(roleName(state.me.role))}</span>
+    ${isManager() ? '<button class="btn small ghost" id="chpw">Change password</button>' : ''}
     <button class="btn small ghost" id="logout">Log out</button></div></div></header>
     <main class="page ${narrow ? 'narrow' : ''}" id="main">${inner}</main>`;
   document.getElementById('logout').onclick = () => sb.auth.signOut();
+  const ch = document.getElementById('chpw');
+  if (ch) ch.onclick = () => confirmDialog({ title: 'Change your password', body: 'At least 8 characters.', okText: 'Save', okClass: 'primary',
+    textarea: { label: 'New password', required: true, password: true },
+    onOk: async (pw) => { const { error } = await sb.rpc('change_my_password', { p_new: pw }); if (error) throw error; toast('Password changed'); } });
   return document.getElementById('main');
 }
 const roleName = (r) => ({ csc: 'CSC', admin: 'Admin', approver: 'Approver' }[r] || r);
@@ -538,7 +572,7 @@ function confirmDialog({ title, body, okText, okClass, textarea, onOk }) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h2>${esc(title)}</h2><p class="muted small">${esc(body)}</p>
-    ${textarea ? `<label class="f">${esc(textarea.label)}</label><textarea id="dlg-t" maxlength="3000"></textarea>` : ''}
+    ${textarea ? `<label class="f">${esc(textarea.label)}</label>${textarea.password ? '<input type="password" id="dlg-t" autocomplete="new-password">' : '<textarea id="dlg-t" maxlength="3000"></textarea>'}` : ''}
     <div id="dlg-e"></div>
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" id="dlg-c">Cancel</button>
     <button class="btn ${okClass}" id="dlg-ok">${esc(okText)}</button></div></div>`;
@@ -547,7 +581,7 @@ function confirmDialog({ title, body, okText, okClass, textarea, onOk }) {
   ov.querySelector('#dlg-c').onclick = close;
   ov.onclick = (e) => { if (e.target === ov) close(); };
   ov.querySelector('#dlg-ok').onclick = async () => {
-    const t = textarea ? ov.querySelector('#dlg-t').value.trim() : '';
+    const t = textarea ? (textarea.password ? ov.querySelector('#dlg-t').value : ov.querySelector('#dlg-t').value.trim()) : '';
     if (textarea?.required && !t) { ov.querySelector('#dlg-e').innerHTML = '<div class="notice err">This field is required.</div>'; return; }
     const b = ov.querySelector('#dlg-ok'); b.disabled = true;
     try { await onOk(t); close(); } catch (e) {
@@ -688,8 +722,17 @@ async function viewUsers() {
   const main = shell('users', '<div class="empty">Loading…</div>');
   const { data: users, error } = await sb.from('app_users').select('*').order('role').order('full_name');
   if (error) { main.innerHTML = `<div class="notice err">${esc(errMsg(error))}</div>`; return; }
+  const { data: creds } = await sb.rpc('admin_credential_status');
+  const cred = Object.fromEntries((creds || []).map((c) => [c.email, c]));
+  const credCell = (u) => {
+    const c = cred[u.email];
+    const what = u.role === 'csc' ? 'PIN' : 'password';
+    if (!c || !c.has_secret) return `<span class="badge st-pending">No ${what}</span>`;
+    if (c.locked_until && new Date(c.locked_until) > new Date()) return `<span class="badge st-rejected">Locked</span> <button class="btn small unlock">Unlock</button>`;
+    return `<span class="badge st-approved">Set</span>`;
+  };
   main.innerHTML = `<h1>User Access</h1>
-  <p class="sub">Only emails listed here (and Active) can log in. Changes take effect immediately and are recorded in the audit log.</p>
+  <p class="sub">Only people listed here (and Active) can log in. Use "New PIN" / "New password" to give someone access or reset it. Changes take effect immediately and are recorded in the audit log.</p>
   <div class="card"><h2>Add user</h2>
     <div class="filters" style="grid-template-columns:2fr 2fr 1fr auto auto auto;align-items:end">
       <div><label>Email</label><input type="email" id="ne" placeholder="name@example.com"></div>
@@ -699,7 +742,7 @@ async function viewUsers() {
       <label class="check small"><input type="checkbox" id="nc"> Can mark completed</label>
       <button class="btn primary" id="add">Add</button>
     </div><div id="uerr"></div></div>
-  <div class="tablewrap"><table class="t cards"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Can approve</th><th>Can mark completed</th><th>Active</th><th>Logged in before</th><th></th></tr></thead><tbody>
+  <div class="tablewrap"><table class="t cards"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Can approve</th><th>Can mark completed</th><th>Active</th><th>Login</th><th></th></tr></thead><tbody>
   ${users.map((u) => `<tr data-e="${esc(u.email)}">
     <td data-l="Name"><input type="text" class="un" value="${esc(u.full_name)}"></td>
     <td data-l="Email" class="small">${esc(u.email)}</td>
@@ -707,8 +750,9 @@ async function viewUsers() {
     <td data-l="Can approve"><input type="checkbox" class="ua" ${u.can_approve ? 'checked' : ''}></td>
     <td data-l="Can complete"><input type="checkbox" class="uc" ${u.can_complete ? 'checked' : ''}></td>
     <td data-l="Active"><input type="checkbox" class="uact" ${u.active ? 'checked' : ''} ${u.email === state.me.email ? 'disabled title="You cannot deactivate yourself"' : ''}></td>
-    <td data-l="Logged in" class="small">${u.user_id ? 'Yes' : 'Not yet'}</td>
-    <td data-l=""><button class="btn small save">Save</button></td></tr>`).join('')}
+    <td data-l="Login" class="nowrap">${credCell(u)}</td>
+    <td data-l="" class="nowrap"><button class="btn small save">Save</button>
+      <button class="btn small yellow issue">${u.role === 'csc' ? 'New PIN' : 'New password'}</button></td></tr>`).join('')}
   </tbody></table></div>
   <p class="small muted">"Can approve" is only effective for Approver/Admin roles. "Can mark completed" controls who can update Retag Completion Status.</p>`;
 
@@ -731,5 +775,35 @@ async function viewUsers() {
       const { error: e } = await sb.from('app_users').update(upd).eq('email', tr.dataset.e);
       if (e) toast(errMsg(e), true); else { toast('Saved'); viewUsers(); }
     };
+    const unlock = tr.querySelector('.unlock');
+    if (unlock) unlock.onclick = async () => {
+      const { error: e } = await sb.rpc('admin_unlock', { p_email: tr.dataset.e });
+      if (e) toast(errMsg(e), true); else { toast('Unlocked'); viewUsers(); }
+    };
+    tr.querySelector('.issue').onclick = () => {
+      const name = tr.querySelector('.un').value;
+      const isCsc = tr.querySelector('.ur').value === 'csc';
+      confirmDialog({
+        title: `${isCsc ? 'New PIN' : 'New password'} for ${name}?`,
+        body: 'The old one will stop working immediately.', okText: 'Generate', okClass: 'primary',
+        onOk: async () => {
+          const { data, error: e } = await sb.rpc('admin_issue_secret', { p_email: tr.dataset.e });
+          if (e) throw e;
+          showSecret(name, isCsc, data);
+        },
+      });
+    };
   });
+}
+
+function showSecret(name, isCsc, secret) {
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="modal"><h2>${isCsc ? 'PIN' : 'Password'} for ${esc(name)}</h2>
+    <p class="small muted">Give this to ${esc(name)} privately. It is shown <b>only once</b> — it cannot be viewed again.</p>
+    <div class="mono" style="font-size:30px;font-weight:700;letter-spacing:4px;text-align:center;background:#f6f6f6;border-radius:8px;padding:14px;margin:10px 0">${esc(secret)}</div>
+    ${isCsc ? '' : '<p class="small muted">They can change it after logging in (Change password).</p>'}
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" id="sx">Done</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('#sx').onclick = () => { ov.remove(); viewUsers(); };
 }

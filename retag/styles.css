@@ -176,3 +176,7 @@ table.t td.nowrap { white-space: nowrap; }
   .nav a { flex: 1; text-align: center; padding: 8px 6px; font-size: 14px; }
   .page { padding: 16px 12px 60px; }
 }
+.tabs { display: flex; background: #f1f1f1; border-radius: 9px; padding: 3px; margin: 14px 0 16px; }
+.tab { flex: 1; border: 0; background: transparent; padding: 8px; border-radius: 7px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.tab.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+input[type=password] { width: 100%; padding: 10px 12px; border: 1px solid #d5d5d5; border-radius: 8px; background: #fff; font-size: 16px; }
